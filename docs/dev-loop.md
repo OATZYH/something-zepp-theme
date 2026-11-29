@@ -23,7 +23,7 @@
    ```
 
    `zeus status` ใช้ดูได้ว่าล็อกอินอยู่หรือไม่ และเชื่อมต่อ Simulator แล้วหรือยัง
-4. ติดตั้ง [Zepp OS Simulator](https://docs.zepp.com/docs/guides/tools/simulator/) แล้วดาวน์โหลดอิมเมจเครื่อง GTR Mini และ Bip 6 จากรายการอุปกรณ์ในโปรแกรม
+4. ติดตั้ง [Zepp OS Simulator](https://docs.zepp.com/docs/guides/tools/simulator/) แล้วดาวน์โหลดอิมเมจเครื่อง Bip 6 และ GTR Mini จากรายการอุปกรณ์ในโปรแกรม
 
 ## วงที่ 1: เทสต์ออฟไลน์
 
@@ -47,19 +47,34 @@ npm run preview -- 09:05 15  # กำหนดเวลาและ % แบต�
 
 ## วงที่ 3: Simulator
 
-1. เปิด Zepp OS Simulator แล้วสั่งเปิดเครื่อง (GTR Mini หรือ Bip 6)
+1. เปิด Zepp OS Simulator แล้วสั่งเปิดเครื่อง (Bip 6 หรือ GTR Mini)
 2. รันคำสั่ง
 
    ```bash
-   npm run dev:gtr   # = zeus dev -t 416x416-amazfit-gtr-mini
    npm run dev:bip   # = zeus dev -t 390x450-amazfit-bip-6
+   npm run dev:gtr   # = zeus dev -t 416x416-amazfit-gtr-mini
    ```
 
-3. เมื่อถามหา host และ port ให้กด Enter สองครั้ง (ค่าเริ่มต้นคือ `127.0.0.1` / `7650`)
+3. ถ้าถามหา host และ port ให้กด Enter สองครั้ง (ค่าเริ่มต้นคือ `127.0.0.1` / `7650`) ปกติจะเชื่อมต่อเองโดยไม่ถาม
 4. เมื่อเห็นข้อความ `simulator connected … rebuild done … watching the changes` แปลว่าติดตั้งแล้ว หน้าปัดจะรีโหลดเองทุกครั้งที่เซฟไฟล์ เปิดทิ้งไว้ได้เลย กด `Ctrl-C` เมื่อต้องการหยุด
 5. ถ้าในเครื่องยังแสดงหน้าปัดอื่นอยู่ ให้กดค้างที่หน้าปัด แล้วเลือก **Something**
 
 ผลจาก `console.log` จะแสดงในเทอร์มินัลที่รัน `zeus dev`
+
+ใน Simulator ใช้คีย์บอร์ดแทนปุ่มนาฬิกา (คลิกที่หน้าต่าง Simulator ก่อน)
+
+| ปุ่มนาฬิกา | บน Mac |
+|---|---|
+| BACK | `delete` |
+| HOME | `fn` + `←` |
+| SELECT | `return` |
+| UP / DOWN | `↑` / `↓` |
+| เม็ดมะยม | หมุนลูกกลิ้งเมาส์ |
+
+ลองโหมดแก้ไข: กดค้างที่หน้าปัด → ไอคอนดินสอ → แตะช่อง → เลื่อนเลือก แล้วกด `delete` หรือ `fn` + `←` เพื่อออก ไม่มีปุ่มยืนยัน ค่าบันทึกทันทีที่เลือก
+
+> [!TIP]
+> ถ้ารัน `npm run glyphs`, `edit-assets` หรือ `icon` ขณะที่ `zeus dev` เปิดอยู่ อาจเจอ `build error` เพราะ zeus อ่านไฟล์ที่กำลังถูกเขียน ให้เซฟไฟล์ใดก็ได้ใน `watchface/` อีกครั้งเพื่อ build ใหม่
 
 ## วงที่ 4: นาฬิกาจริง
 
@@ -67,11 +82,11 @@ npm run preview -- 09:05 15  # กำหนดเวลาและ % แบต�
 2. รันคำสั่ง
 
    ```bash
-   zeus preview -t 416x416-amazfit-gtr-mini
+   zeus preview -t 390x450-amazfit-bip-6
    ```
 
-   (หรือใช้ `-t 390x450-amazfit-bip-6`)
-3. ในแอป Zepp ไปที่ **Profile → Developer Mode → Scan** แล้วสแกน QR code ในเทอร์มินัล หน้าปัดจะติดตั้งลงนาฬิกา
+   (หรือใช้ `-t 416x416-amazfit-gtr-mini`) ครั้งแรกที่รัน zeus อาจเขียน `appId` ใน `app.json` ใหม่เป็น appId ที่ผูกกับบัญชีที่ล็อกอินอยู่ ให้ commit ค่านั้นไว้ (ดู [publish.md](publish.md#ขั้นที่-1-appid))
+3. ในแอป Zepp ไปที่ **Profile → Developer Mode → Scan** แล้วสแกน QR code ในเทอร์มินัล หน้าปัดจะติดตั้งลงนาฬิกา ตอนติดตั้งนาฬิกาจะขอสิทธิ์ข้อมูลสุขภาพทุกตัวที่แถบล่างเลือกได้ ให้กดอนุญาตทั้งหมด
 4. ถ้าต้องการภาพหน้าจอหรือดู log ให้รัน `zeus bridge` แล้วพิมพ์ `connect` และ `screenshot` ที่ prompt `bridge$` คำสั่งเหล่านี้ใช้ได้เฉพาะใน REPL ของ bridge เท่านั้น พิมพ์ `zeus screenshot` ใน shell ตรง ๆ ไม่ได้
 
 ## แก้ตรงไหน
@@ -80,8 +95,9 @@ npm run preview -- 09:05 15  # กำหนดเวลาและ % แบต�
 |---|---|
 | สี | `watchface/theme.js` ทุก widget ดึงสีจาก palette นี้ |
 | ค่าใน bottom bar | ผู้ใช้เลือกเองบนนาฬิกา (กดค้างที่หน้าปัด → ไอคอนดินสอ → แตะช่อง) ค่าเริ่มต้นอยู่ใน `SLOTS` ที่ต้นไฟล์ `watchface/index.js` ตัวเลือกมี `BAT`, `STEPS`, `STAND`, `BPM`, `PAI`, `KCAL`, `KM`, `SPO2`, `STRESS`, `HILO`, `WEEK`, `NONE` (ช่องว่าง) |
-| เพิ่มตัวเลือกใหม่ให้ bottom bar | เพิ่ม 1 entry ใน `STATS` แล้วรัน `npm run edit-assets` เพื่อวาดภาพตัวอย่าง ถ้าใช้ API ของ `@zos` ตัวใหม่ ต้องเพิ่มตัวปลอมใน `scripts/harness.mjs` และเพิ่ม permission ใน `app.json` ด้วย |
+| เพิ่มตัวเลือกใหม่ให้ bottom bar | เพิ่ม 1 entry ใน `STATS` แล้วรัน `npm run edit-assets` เพื่อวาดภาพตัวอย่าง ถ้าค่าใช้ตัวอักษรใหม่ ให้เพิ่มใน `VALUES` (และ `SMALL` ถ้ายังไม่มีรูปทรง) ใน `dotfont.js` แล้วรัน `npm run glyphs` ถ้าใช้ API ของ `@zos` ตัวใหม่ ต้องเพิ่มตัวปลอมใน `scripts/harness.mjs` และเพิ่ม permission ใน `app.json` ด้วย |
 | รูปทรงตัวเลข | `watchface/dotfont.js` มีตัวเลขนาฬิกา 5×7 และฟอนต์จุดเล็ก 5×7 (`SMALL`) ที่ใช้กับวันที่ ค่าในแถบล่าง และ AM/PM ถ้าแก้ `SMALL` หรือ `GLYPH_SETS` ให้รัน `npm run glyphs` เพื่อวาดรูปใน `assets/<target>/dot/` ใหม่ |
+| ตำแหน่ง | ระยะจุดของนาฬิกา `p` ใน `build()` กำหนดตำแหน่งวันที่ แถบแบต และแถบล่าง (แถบล่างห่างจากแถบแบต `barY + 22`) ส่วน AM/PM ยึดกับขอบล่างของจอ (`H - 44`) |
 | ไอคอน / ภาพในรายการหน้าปัด | รัน `npm run icon` หลังแก้หน้าตาหน้าปัด หน้าปัดไม่มีช่องตั้งภาพ preview แยก นาฬิกาใช้ `icon.png` เป็นภาพในรายการหน้าปัด |
 
 หลังแก้โค้ดใน `watchface/` ให้รัน `node docs/guide/build.mjs` เพื่ออัปเดตหน้า guide ถ้าข้อความอ้างอิงในโค้ดหายไป สคริปต์จะ build ไม่ผ่าน ไม่ปล่อยให้หน้า guide แสดงโค้ดเก่า
@@ -90,6 +106,7 @@ npm run preview -- 09:05 15  # กำหนดเวลาและ % แบต�
 
 - **การวาดใหม่ทุกนาที** ใช้ `Time.onPerMinute` (API 2.1) บน firmware 2.0 จะเปลี่ยนไปเช็กทุก 1 วินาทีแทน หรือทุก 20 วินาทีเมื่ออยู่ใน AOD
 - **นาฬิกาประกอบจาก `CIRCLE` widget ประมาณ 140 ตัว** แต่ละนาทีเปลี่ยนแค่รัศมีและสี ไม่สร้าง widget ใหม่ ถ้าจะเพิ่มอะไรให้ทำแบบเดียวกัน
+- **ตัวอักษรจุดเล็ก** (วันที่ ค่าในแถบล่าง AM/PM) เป็น `IMG` 1 ตัวต่อ 1 ตัวอักษร สลับรูปจาก `assets/<target>/dot/` แทนการวาด `CIRCLE` ทีละจุด ซึ่งจะต้องใช้ widget เพิ่มหลายร้อยตัว
 - **สร้าง sensor เฉพาะ 3 ตัวที่ผู้ใช้เลือก** ตัวอื่นไม่ถูกสร้าง จึงไม่กินแบต
 - **ภาพในโหมดแก้ไข** (กรอบช่องและภาพตัวอย่างของแต่ละตัวเลือก) อยู่ใน `assets/<target>/edit/` สร้างด้วย `npm run edit-assets` (ใช้ได้บน macOS) ค่าในภาพตัวอย่างมาจาก harness จึงตรงกับที่หน้าปัดแสดงเสมอ
 - **`zeus build` แบบไม่ใส่ `-t`** จะถามให้เลือก target แบบ interactive ถ้ารันในสคริปต์หรือ CI ให้ใช้ `npm run build:*` เสมอ

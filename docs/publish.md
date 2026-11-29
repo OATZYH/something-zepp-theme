@@ -59,6 +59,7 @@ Something เป็นหน้าปัดที่สร้างด้วย 
 2. โหมด AOD
 3. แบตต่ำ (แถบแบตสีแดง)
 4. (ไม่บังคับ) โหมด 12 ชม. ที่มี AM/PM
+5. (ไม่บังคับ) โหมดแก้ไขที่กำลังเลือกตัวเลือกของแถบล่าง
 
 วิธีถ่าย
 
@@ -73,7 +74,7 @@ Something เป็นหน้าปัดที่สร้างด้วย 
   ภาพ Bip 6 ที่ได้จะกว้างประมาณ 312 px ต้องวางลงบน canvas 360×360 พื้นโปร่งใสด้วย Preview, Figma หรือโปรแกรมที่ถนัด
 
 > [!CAUTION]
-> อย่าใช้ภาพจาก `npm run preview` เป็นภาพบนสโตร์ ภาพนั้นใช้ฟอนต์ของคอมพิวเตอร์ ไม่ใช่ Space Mono ที่อยู่ในนาฬิกา จึงอาจไม่ตรงกับของจริง
+> ภาพ `.png` จาก `npm run preview` ใช้ Space Mono และพื้นนอกจอโปร่งใสแล้ว แต่ยังเป็นภาพที่ harness วาดขึ้น ไม่ได้มาจาก renderer ของนาฬิกา ถ้าจะใช้บนสโตร์ ให้เทียบกับภาพจาก Simulator ก่อนว่าตรงกัน และต้องย่อให้เป็น 360×360 ตามข้อกำหนด
 
 ## ขั้นที่ 4: กรอกหน้า Release
 
@@ -101,9 +102,9 @@ Something เป็นหน้าปัดที่สร้างด้วย 
   Something draws the time as a 5×7 dot matrix: white hours, red minutes, and the unlit dots still faintly visible. A single red dot walks the rim as the second hand.
 
   • Dot-matrix clock, follows your 12/24 h setting
-  • Date in monospace caps
+  • Date, values and AM/PM in matching dot-matrix type
   • 20-dot battery bar that turns red at 20 %
-  • Today's steps and stand hours
+  • Three bottom slots you pick on the watch: battery, steps, stand hours, heart rate, PAI, calories, distance, SpO2, stress, forecast high/low or week number
   • Quiet always-on display: grey digits and date only
 
   Free, no ads. Health data stays on your watch.
@@ -120,7 +121,7 @@ Something เป็นหน้าปัดที่สร้างด้วย 
   Something แสดงเวลาเป็นตัวเลขแบบจุด 5×7 ชั่วโมงสีขาว นาทีสีแดง และจุดที่ไม่ติดยังเห็นจาง ๆ ส่วนเข็มวินาทีเป็นจุดสีแดงจุดเดียวที่เดินรอบขอบหน้าปัด
 
   • นาฬิกาแบบจุด รองรับทั้งแบบ 12 และ 24 ชั่วโมงตามการตั้งค่าของนาฬิกา
-  • วันที่เป็นตัวพิมพ์ใหญ่แบบ monospace
+  • วันที่ ค่าต่าง ๆ และ AM/PM เป็นตัวอักษรแบบจุดเข้าชุดกัน
   • แถบแบตเตอรี่ 20 จุด เปลี่ยนเป็นสีแดงเมื่อเหลือ 20%
   • แถบล่าง 3 ช่องที่เลือกเองได้: แบตเตอรี่ ก้าว ชั่วโมงที่ยืน ชีพจร PAI แคลอรี่ ระยะทาง SpO2 ความเครียด อุณหภูมิสูง/ต่ำ หรือสัปดาห์ที่
   • หน้าจอ always-on แบบเรียบ มีแค่ตัวเลขสีเทาและวันที่
@@ -139,6 +140,8 @@ Something เป็นหน้าปัดที่สร้างด้วย 
 |---|---|---|
 | Space Mono | SIL Open Font License, แนบ `OFL.txt` ไว้ใน `assets/<target>/fonts/` | ใช้ในแอปได้ |
 | ตัวเลขแบบจุด | วาดจาก `CIRCLE` widget ตามตารางใน `dotfont.js` ไม่ใช่ฟอนต์ | ผลงานเราเอง |
+| ตัวอักษรจุดเล็ก | รูป PNG ที่ `scripts/make-glyphs.mjs` วาดจากตาราง `SMALL` ใน `dotfont.js` | ผลงานเราเอง |
+| ภาพในโหมดแก้ไข | กรอบและภาพตัวอย่างที่ `scripts/make-edit-assets.mjs` วาด | ผลงานเราเอง |
 | ไอคอน | ภาพหน้าปัดเรนเดอร์ด้วย `scripts/make-icon.mjs` | ผลงานเราเอง |
 | ดีไซน์ | ได้แรงบันดาลใจจาก [glyph rice](https://github.com/Nebelung-cloud/glyph-rice) | เช็กก่อนส่ง (ดูด้านล่าง) |
 
