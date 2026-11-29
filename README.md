@@ -127,3 +127,9 @@ The development docs are written in Thai and live in [`docs/`](docs/README.md):
 
 > [!IMPORTANT]
 > The minute redraw uses `Time.onPerMinute` (API 2.1). On 2.0 firmware the face falls back to polling every second, or every 20 s in AOD.
+
+## License
+
+The code is [MIT](LICENSE). The bundled Space Mono font is under the SIL Open Font License; see `assets/<target>/fonts/OFL.txt`.
+
+The Zepp OS agent skills used during development are not included; install them from [osben/zepp-os-skills](https://github.com/osben/zepp-os-skills) (pinned in `skills-lock.json`).

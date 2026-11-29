@@ -13,3 +13,6 @@ selenium-debug.log
 *.ntvs*
 *.njsproj
 *.sln
+# Zepp OS agent skills: install from source (see skills-lock.json), not redistributed
+.agents/skills/
+.claude/skills/
