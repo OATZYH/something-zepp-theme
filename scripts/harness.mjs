@@ -26,6 +26,11 @@ const need = (api) => {
   if (p && !granted.includes(p)) throw new Error(`PERMISSION DENIED ${p} (add it to app.json "permissions")`)
 }
 
+// the system edit types the face uses (real values differ; only distinctness matters here)
+const EDIT_TYPE = { BATTERY: 1, STEP: 2, STAND: 3, HEART: 4, PAI: 5, CAL: 6, DISTANCE: 7, SPO2: 8, STRESS: 9, WEATHER: 10 }
+
+export const SHOW_LEVEL = { ONLY_NORMAL: 1, ONAL_AOD: 2, ONLY_EDIT: 4 }
+
 export const TARGETS = {
   'gtr-mini': { W: 416, H: 416, round: true },
   'bip-6': { W: 390, H: 450, round: false },
@@ -33,20 +38,27 @@ export const TARGETS = {
 
 // now: { h, m, s, h12 (12-hour setting), date, day (1 = Mon), month (1 = Jan) };
 // sensors: { battery, steps, hr, stand, standGoal, pai, kcal, metres, spo2, stress, forecast: [{ high, low }] | null };
-// third: override index.js's THIRD (any THIRD_STATS key)
-export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, third } = {}) {
+// slots: what the user picked in edit mode, e.g. ['KM', null, 'WEEK'] (null/missing = the face's default pick);
+// edit: false runs on firmware without edit mode, where every slot shows its SLOTS default
+export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, slots = [], edit = true } = {}) {
   const { W, H, round } = TARGETS[target]
   const t = { h: 17, m: 11, s: 23, year: 2026, date: 29, day: 7, month: 11, ...now }
   const s = {
     battery: 84, steps: 8412, hr: 72, stand: 7, standGoal: 12, pai: 86, kcal: 412, metres: 3240, spo2: 98, stress: 32,
     forecast: [{ high: 24, low: 18 }], ...sensors,
   }
-  const source = third ? SOURCE.replace(/const THIRD = '\w+'/, `const THIRD = '${third}'`) : SOURCE
   const widgets = []
   const timers = []
   let face
   const createWidget = (type, p) => {
     const w = { type, ...p }
+    if (type === 'WATCHFACE_EDIT_GROUP') {
+      // the user's pick for this slot, matched by its preview image (edit/<key>.png)
+      const pick = slots[p.edit_id - 101]
+      const chosen = pick && p.optional_types.find((o) => o.preview === `edit/${pick.toLowerCase()}.png`)
+      if (pick && !chosen) throw new Error(`${pick} is not an option of edit group ${p.edit_id}`)
+      w.getProperty = (k) => (k === 'CURRENT_TYPE' ? (chosen ? chosen.type : p.default_type) : undefined)
+    }
     w.setProperty = (k, v) => {
       if (k === 'TEXT') return (w.text = v)
       // on the device a CIRCLE silently ignores prop.MORE unless it carries the full option set
@@ -59,8 +71,10 @@ export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, 
   }
   const env = {
     createWidget,
-    widget: { TEXT: 'TEXT', CIRCLE: 'CIRCLE' },
-    prop: { MORE: 'MORE', TEXT: 'TEXT' },
+    widget: { TEXT: 'TEXT', CIRCLE: 'CIRCLE', ...(edit && { WATCHFACE_EDIT_GROUP: 'WATCHFACE_EDIT_GROUP' }) },
+    prop: { MORE: 'MORE', TEXT: 'TEXT', CURRENT_TYPE: 'CURRENT_TYPE' },
+    edit_type: edit ? EDIT_TYPE : undefined,
+    show_level: SHOW_LEVEL,
     align: { CENTER_H: 'CENTER_H', CENTER_V: 'CENTER_V' },
     text_style: { NONE: 'NONE' },
     getScene: () => (aod ? 'AOD' : 'NORMAL'),
@@ -101,7 +115,7 @@ export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, 
     setInterval: (fn, ms) => timers.push({ fn, ms }),
     clearInterval: () => {},
   }
-  new Function(...Object.keys(env), source)(...Object.values(env))
+  new Function(...Object.keys(env), SOURCE)(...Object.values(env))
   face.onInit()
   face.build()
   // advance the fake clock and fire the face's per-minute / per-second callbacks
@@ -111,8 +125,12 @@ export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, 
 
 const hex = (c) => '#' + c.toString(16).padStart(6, '0')
 
-export function svg({ widgets, W, H, round }) {
-  let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="${W}" height="${H}" rx="${round ? W / 2 : 80}" fill="#000"/>`
+// font: a .ttf path to embed as Space Mono (otherwise the viewer's installed fonts are used);
+// square: fill the whole canvas black instead of the screen's shape (Quick Look turns transparency white)
+export function svg({ widgets, W, H, round }, { font, square } = {}) {
+  let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">` +
+    (font ? `<style>@font-face{font-family:"Space Mono";src:url("file://${font}")}</style>` : '') +
+    `<rect width="${W}" height="${H}" rx="${square ? 0 : round ? W / 2 : 80}" fill="#000"/>`
   for (const w of widgets) {
     if (w.type === 'CIRCLE' && w.alpha !== 0)
       out += `<circle cx="${w.center_x}" cy="${w.center_y}" r="${w.radius}" fill="${hex(w.color)}"/>`

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/416x416-amazfit-gtr-mini/icon.png" alt="Something icon" width="64" height="64">
+<img src="docs/logo.png" alt="Something logo" width="64" height="64">
 
 # Something
 
@@ -26,9 +26,9 @@ Something brings the [glyph rice](https://github.com/Nebelung-cloud/glyph-rice) 
 - **Rim seconds**: 60 dim dots around the edge, with the hour marks a step brighter. One red dot moves around the rim as the second hand.
 - **Date**: `SUN · 29 NOV` in Space Mono caps.
 - **Battery**: a 20-dot bar and a percentage. Both turn red at 20 % and below.
-- **Complications**: today's steps, plus a third stat you choose (stand hours, heart rate, PAI, calories, distance, SpO2, stress, forecast high/low, or ISO week).
+- **Bottom bar**: three slots the wearer picks on the watch (long-press the face → pencil). Each slot can show battery, steps, stand hours, heart rate, PAI, calories, distance, SpO2, stress, forecast high/low or ISO week, or stay empty. It starts as battery · steps · stand.
 - **Always-on display**: grey digits and the date only. The AOD face has no red, no rim and no timers.
-- **Light on battery**: only the sensor for the chosen stat is created, and each minute the face updates existing widgets instead of rebuilding them.
+- **Light on battery**: only the sensors for the three picked stats are created, and each minute the face updates existing widgets instead of rebuilding them.
 
 | Device | Screen | Target |
 |---|---|---|
@@ -88,12 +88,13 @@ The `.zab` bundle is written to `dist/`.
 | What | Where |
 |---|---|
 | Colours | `watchface/theme.js`. Every widget reads from this palette. |
-| Third stat | `THIRD` at the top of `watchface/index.js`. To add an option, add one entry to `THIRD_STATS`. |
+| Bottom bar | The wearer picks each slot on the watch. Default picks: `SLOTS` at the top of `watchface/index.js`. To add an option, add one entry to `STATS`, then run `npm run edit-assets` to draw its preview. |
 | Digit shapes | `watchface/dotfont.js` (5×7 glyphs) |
-| Icon | `npm run icon` redraws `icon.png` for every target |
+| Icon | `npm run icon` redraws each target's `icon.png` from the face at 10:08 (macOS). A watchface has no separate preview image: the face list on the watch shows `icon.png`. It also redraws the 64×64 logo, `docs/logo.png`. |
+| Edit-mode images | `npm run edit-assets` redraws the slot frames and option previews in `assets/<target>/edit/` (macOS) |
 
 > [!NOTE]
-> `app.json` already declares the `data:user.hd.*` permission for every third-stat option, so switching the stat never needs a manifest change. The watch asks the user for these permissions on install.
+> `app.json` declares the `data:user.hd.*` permission for every bottom-bar option, because the wearer can pick any of them. The watch asks for these permissions on install.
 
 ## Project layout
 
@@ -103,12 +104,13 @@ watchface/
   index.js          the face: WatchFace({ onInit, build, onDestroy })
   theme.js          palette and font
   dotfont.js        5×7 digit glyphs
-assets/<target>/    icon.png, fonts/SpaceMono-Regular.ttf (SIL OFL)
+assets/<target>/    icon.png, fonts/SpaceMono-Regular.ttf (SIL OFL), edit/ (edit-mode images)
 scripts/
   harness.mjs       runs the face in Node with fake @zos modules
   test.mjs          offline tests
   preview.mjs       renders the face to SVG/PNG
-  make-icon.mjs     draws the 64×64 icon
+  make-icon.mjs     renders icon.png (the face at 10:08) and the logo
+  make-edit-assets.mjs  draws the edit-mode frames and option previews
 docs/               development docs in Thai
   guide/            "Watch Face Anatomy" page: node docs/guide/build.mjs
 ```

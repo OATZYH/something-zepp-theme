@@ -1,4 +1,4 @@
-import { createWidget, widget, prop, align, text_style } from '@zos/ui'
+import { createWidget, widget, prop, align, text_style, edit_type, show_level } from '@zos/ui'
 import { getScene, SCENE_AOD } from '@zos/app'
 import { getDeviceInfo, SCREEN_SHAPE_ROUND } from '@zos/device'
 import { Time, Battery, Step, HeartRate, Stand, Pai, Calorie, Distance, BloodOxygen, Stress, Weather, TIME_HOUR_FORMAT_12 } from '@zos/sensor'
@@ -13,19 +13,36 @@ const DIGIT_COL = [0, 6, 14, 20]
 const COLON_COL = 12
 const SPAN = 24 // first to last dot column
 
-// ---- third stat column (bottom right): pick one ----
-// Only the chosen option's sensor is created, so the others cost nothing on the watch. app.json lists every
-// option's permission, so swapping is just this line (the watch asks for all of them on install).
-const THIRD = 'STAND' // 'STAND' | 'BPM' | 'PAI' | 'KCAL' | 'KM' | 'SPO2' | 'STRESS' | 'HILO' | 'WEEK'
+// ---- bottom bar: three slots, each one picked by the user on the watch ----
+// Long-press the face → pencil → tap a slot to choose what it shows (any STATS key below). These are the
+// picks before the user changes anything. Only the picked stats create a sensor, so the rest cost nothing;
+// app.json lists every option's permission because the user can pick any of them.
+const SLOTS = [
+  { id: 101, dx: -112, pick: 'BAT' },
+  { id: 102, dx: 0, pick: 'STEPS' },
+  { id: 103, dx: 112, pick: 'STAND' },
+]
 
-// sensors with a change event; options without watch/unwatch are refreshed on the minute redraw instead
+// sensors with a change event; stats without watch/unwatch redraw each minute and on battery change instead
 const onChange = { watch: (s, cb) => s.onChange(cb), unwatch: (s, cb) => s.offChange(cb) }
 const dash = (v) => (v > 0 ? String(v) : '--')
+// edit: the system edit_type for the option, or a custom type number (≥ 100000) with its own title
 // values must stay within ~5 characters to fit the 104 px column at size 24
-const THIRD_STATS = {
+const STATS = {
+  // battery %, red at LOW_BATTERY and below; shares the battery bar's sensor
+  BAT: {
+    label: 'BAT',
+    edit: 'BATTERY',
+    sensor: (face) => face.battery,
+    text: (s) => `${s.getCurrent()}%`,
+    color: (s) => (s.getCurrent() <= LOW_BATTERY ? C.red : C.fg),
+  },
+  // steps today, e.g. 8412
+  STEPS: { label: 'STEPS', edit: 'STEP', sensor: () => new Step(), text: (s) => String(s.getCurrent()), ...onChange },
   // hours stood today out of the goal, e.g. 7/12
   STAND: {
     label: 'STAND',
+    edit: 'STAND',
     sensor: () => new Stand(),
     text: (s) => (s.getTarget() > 0 ? `${s.getCurrent()}/${s.getTarget()}` : String(s.getCurrent())),
     ...onChange,
@@ -33,18 +50,20 @@ const THIRD_STATS = {
   // last heart-rate reading; -- until there is one
   BPM: {
     label: 'BPM',
+    edit: 'HEART',
     sensor: () => new HeartRate(),
     text: (s) => dash(s.getLast()),
     watch: (s, cb) => s.onLastChange(cb),
     unwatch: (s, cb) => s.offLastChange(cb),
   },
   // PAI over the last 7 days, e.g. 86 (no change event)
-  PAI: { label: 'PAI', sensor: () => new Pai(), text: (s) => String(Math.round(s.getTotal())) },
+  PAI: { label: 'PAI', edit: 'PAI', sensor: () => new Pai(), text: (s) => String(Math.round(s.getTotal())) },
   // calories burned today, e.g. 412
-  KCAL: { label: 'KCAL', sensor: () => new Calorie(), text: (s) => String(s.getCurrent()), ...onChange },
+  KCAL: { label: 'KCAL', edit: 'CAL', sensor: () => new Calorie(), text: (s) => String(s.getCurrent()), ...onChange },
   // distance today; the sensor reports metres → 3.2, 12.4, 104
   KM: {
     label: 'KM',
+    edit: 'DISTANCE',
     sensor: () => new Distance(),
     text: (s) => {
       const km = s.getCurrent() / 1000
@@ -55,6 +74,7 @@ const THIRD_STATS = {
   // last blood-oxygen reading, e.g. 98%; -- until there is one
   SPO2: {
     label: 'SPO2',
+    edit: 'SPO2',
     sensor: () => new BloodOxygen(),
     text: (s) => {
       const v = (s.getCurrent() || {}).value
@@ -63,10 +83,11 @@ const THIRD_STATS = {
     ...onChange,
   },
   // last stress reading, 1–100; -- until there is one
-  STRESS: { label: 'STRESS', sensor: () => new Stress(), text: (s) => dash((s.getCurrent() || {}).value), ...onChange },
+  STRESS: { label: 'STRESS', edit: 'STRESS', sensor: () => new Stress(), text: (s) => dash((s.getCurrent() || {}).value), ...onChange },
   // today's forecast high/low from the phone, e.g. 24/18; just the high (-12°) when both won't fit; no change event
   HILO: {
     label: 'HI/LO',
+    edit: 'WEATHER',
     sensor: () => new Weather(),
     text: (s) => {
       try {
@@ -83,10 +104,19 @@ const THIRD_STATS = {
   // ISO week number, e.g. W48; no sensor, no permission — reads the face's clock
   WEEK: {
     label: 'WEEK',
-    sensor: (time) => time,
+    edit: 100001,
+    title: 'Week number',
+    sensor: (face) => face.time,
     text: (t) => `W${isoWeek(t.getFullYear(), t.getMonth(), t.getDate())}`,
   },
+  // an empty slot, for a bar with fewer than three stats
+  NONE: { label: '', edit: 100002, title: 'Empty', sensor: () => null, text: () => '' },
 }
+
+// edit mode lives in @zos/ui on newer firmware; older 2.x firmware only has the legacy hmUI global.
+// null → no edit mode: every slot shows its SLOTS pick
+const ui = edit_type && widget.WATCHFACE_EDIT_GROUP ? { widget, prop, edit_type, show_level, createWidget } : typeof hmUI !== 'undefined' && hmUI.edit_type ? hmUI : null
+const typeOf = (key) => (typeof STATS[key].edit === 'number' ? STATS[key].edit : ui.edit_type[STATS[key].edit])
 
 // ISO 8601 week (weeks start Monday; week 1 holds the year's first Thursday). month is 1–12
 function isoWeek(year, month, date) {
@@ -149,7 +179,11 @@ function setDot(w, patch) {
   w.setProperty(prop.MORE, w.opts)
 }
 
-function label(x, y, w, h, size, color, text) {
+// awake face and AOD only: in edit mode the system draws each slot's preview image instead, so live text would
+// sit on top of it (and the AM/PM would sit under the slot's name tag)
+const notInEdit = () => (ui ? { show_level: ui.show_level.ONLY_NORMAL | ui.show_level.ONAL_AOD } : {})
+
+function label(x, y, w, h, size, color, text, more) {
   return createWidget(widget.TEXT, {
     x, y, w, h,
     color,
@@ -160,6 +194,7 @@ function label(x, y, w, h, size, color, text) {
     text_style: text_style.NONE,
     font: fonts.mono,
     text,
+    ...more,
   })
 }
 
@@ -212,7 +247,7 @@ WatchFace({
     }
 
     // ---- AM / PM: under everything, only when the watch is set to 12 h ----
-    this.ampm = label(0, top + 8 * p + 78, W, 24, 16, this.aod ? C.mute : C.grey, '')
+    this.ampm = label(0, top + 8 * p + 78, W, 24, 16, this.aod ? C.mute : C.grey, '', notInEdit())
 
     if (!this.aod) this.buildLive(W, H, round, cx, top, p)
 
@@ -258,32 +293,58 @@ WatchFace({
       })
     )
 
-    // ---- complications: value over caps label ----
+    // ---- bottom bar: three user-picked slots, value over caps label ----
+    this.battery = new Battery()
+    this.onBattery = () => this.drawBattery()
+    this.battery.onChange(this.onBattery)
     const colW = 104
     const valY = barY + 14
-    const col = (dx, name) => {
-      const x = cx + dx - colW / 2
-      const v = label(x, valY, colW, 34, 24, C.fg, '--')
-      label(x, valY + 34, colW, 20, 12, C.grey, name)
-      return v
-    }
-    this.batText = col(-112, 'BAT')
-    this.stepText = col(0, 'STEPS')
-    this.third = THIRD_STATS[THIRD]
-    this.thirdText = col(112, this.third.label)
-
-    this.battery = new Battery()
-    this.step = new Step()
-    this.thirdSensor = this.third.sensor(this.time)
-    this.onBattery = () => this.drawBattery()
-    this.onStep = () => this.stepText.setProperty(prop.TEXT, String(this.step.getCurrent()))
-    this.onThird = () => this.thirdText.setProperty(prop.TEXT, this.third.text(this.thirdSensor))
-    this.battery.onChange(this.onBattery)
-    this.step.onChange(this.onStep)
-    if (this.third.watch) this.third.watch(this.thirdSensor, this.onThird)
+    this.slots = SLOTS.map((slot) => this.buildSlot(slot, cx + slot.dx - colW / 2, valY, colW))
     this.onBattery()
-    this.onStep()
-    this.onThird()
+  },
+
+  buildSlot(slot, x, y, w) {
+    let key = slot.pick
+    if (ui) {
+      const keys = Object.keys(STATS)
+      const group = ui.createWidget(ui.widget.WATCHFACE_EDIT_GROUP, {
+        edit_id: slot.id,
+        x, y, w, h: 54,
+        select_image: 'edit/select.png',
+        un_select_image: 'edit/unselect.png',
+        default_type: typeOf(slot.pick),
+        optional_types: keys.map((k) => {
+          const o = { type: typeOf(k), preview: `edit/${k.toLowerCase()}.png` }
+          const t = STATS[k].title
+          return t ? Object.assign(o, { title_en: t, title_sc: t, title_tc: t }) : o
+        }),
+        count: keys.length,
+        tips_BG: 'edit/tips.png',
+        // the name tag goes under the slot, over the AM/PM (hidden in edit mode), clear of the clock
+        tips_x: (w - 100) / 2,
+        tips_y: 58,
+        tips_width: 100,
+      })
+      const current = group.getProperty(ui.prop.CURRENT_TYPE)
+      key = keys.find((k) => typeOf(k) === current) || slot.pick
+    }
+    const stat = STATS[key]
+    const s = { key, stat, sensor: stat.sensor(this) }
+    s.text = label(x, y, w, 34, 24, C.fg, '--', notInEdit())
+    s.label = label(x, y + 34, w, 20, 12, C.grey, stat.label, notInEdit())
+    s.draw = () => {
+      const v = stat.text(s.sensor)
+      if (stat.color) s.text.setProperty(prop.MORE, { text: v, color: stat.color(s.sensor) })
+      else s.text.setProperty(prop.TEXT, v)
+    }
+    if (stat.watch) stat.watch(s.sensor, s.draw)
+    s.draw()
+    return s
+  },
+
+  // stats without a change event (BAT, PAI, HI/LO, WEEK) redraw here
+  drawPassive() {
+    if (this.slots) this.slots.forEach((s) => s.stat.watch || s.draw())
   },
 
   tick() {
@@ -315,8 +376,7 @@ WatchFace({
     this.ampm.setProperty(prop.TEXT, h12 ? (t.getHours() < 12 ? 'AM' : 'PM') : '')
     const dd = String(t.getDate()).padStart(2, '0')
     this.date.setProperty(prop.TEXT, `${DAYS[t.getDay() - 1]} · ${dd} ${MONTHS[t.getMonth() - 1]}`)
-    // third stats without a change event (PAI, HI/LO, WEEK) refresh here, once a minute
-    if (this.onThird && !this.third.watch) this.onThird()
+    this.drawPassive()
   },
 
   drawBattery() {
@@ -324,14 +384,13 @@ WatchFace({
     const low = v <= LOW_BATTERY
     const n = Math.round((v / 100) * BAR_DOTS)
     this.bar.forEach((w, i) => setDot(w, { color: i < n ? (low ? C.red : C.fg) : C.s3 }))
-    this.batText.setProperty(prop.MORE, { text: `${v}%`, color: low ? C.red : C.fg })
+    this.drawPassive()
   },
 
   onDestroy() {
     if (this.secTimer) clearInterval(this.secTimer)
     if (this.minutePoll) clearInterval(this.minutePoll)
     if (this.battery) this.battery.offChange(this.onBattery)
-    if (this.step) this.step.offChange(this.onStep)
-    if (this.thirdSensor && this.third.unwatch) this.third.unwatch(this.thirdSensor, this.onThird)
+    if (this.slots) this.slots.forEach((s) => s.stat.unwatch && s.stat.unwatch(s.sensor, s.draw))
   },
 })

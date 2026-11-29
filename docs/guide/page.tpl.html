@@ -170,7 +170,7 @@ section.more { margin-top: 72px; display: grid; gap: 22px }
         <div class="row"><span class="k">Time</span><div class="seg" id="c-live"><button data-v="1" aria-pressed="true">Live</button><button data-v="0" aria-pressed="false">Fixed</button></div><input type="time" id="c-time" value="11:56" aria-label="Fixed time"><label class="check"><input type="checkbox" id="c-h12" checked> 12 h</label></div>
         <div class="row"><label for="c-bat">Battery</label><input type="range" id="c-bat" min="0" max="100" value="88"><span class="val" id="v-bat">88%</span></div>
         <div class="row"><label for="c-steps">Steps</label><input type="number" id="c-steps" value="300" min="0"></div>
-        <div class="row"><span class="k">3rd stat</span><select id="c-third" aria-label="Third stat"><option value="STAND">STAND</option><option value="BPM">BPM</option><option value="PAI">PAI</option><option value="KCAL">KCAL</option><option value="KM">KM</option><option value="SPO2">SPO2</option><option value="STRESS">STRESS</option><option value="HILO">HILO</option><option value="WEEK">WEEK</option></select></div>
+        <div class="row"><span class="k">Slots</span><select id="c-slot0" aria-label="Slot 1"><option value="BAT" selected>BAT</option><option value="STEPS">STEPS</option><option value="STAND">STAND</option><option value="BPM">BPM</option><option value="PAI">PAI</option><option value="KCAL">KCAL</option><option value="KM">KM</option><option value="SPO2">SPO2</option><option value="STRESS">STRESS</option><option value="HILO">HILO</option><option value="WEEK">WEEK</option><option value="NONE">NONE</option></select><select id="c-slot1" aria-label="Slot 2"><option value="BAT">BAT</option><option value="STEPS" selected>STEPS</option><option value="STAND">STAND</option><option value="BPM">BPM</option><option value="PAI">PAI</option><option value="KCAL">KCAL</option><option value="KM">KM</option><option value="SPO2">SPO2</option><option value="STRESS">STRESS</option><option value="HILO">HILO</option><option value="WEEK">WEEK</option><option value="NONE">NONE</option></select><select id="c-slot2" aria-label="Slot 3"><option value="BAT">BAT</option><option value="STEPS">STEPS</option><option value="STAND" selected>STAND</option><option value="BPM">BPM</option><option value="PAI">PAI</option><option value="KCAL">KCAL</option><option value="KM">KM</option><option value="SPO2">SPO2</option><option value="STRESS">STRESS</option><option value="HILO">HILO</option><option value="WEEK">WEEK</option><option value="NONE">NONE</option></select></div>
         <div class="row"><label for="c-stand">Stand</label><input type="number" id="c-stand" value="7" min="0" max="24" aria-label="Hours stood"><span class="val">/ 12</span><label for="c-bpm">BPM</label><input type="number" id="c-bpm" value="75" min="0"></div>
       </div>
     </div>
@@ -212,11 +212,12 @@ npm run build:gtr && npm run build:bip</pre>
 <pre class="diff"><span class="f">watchface/{{theme.js:@export const LOW_BATTERY}}</span><span class="m">-export const LOW_BATTERY = 20</span><span class="p">+export const LOW_BATTERY = 30</span></pre></div>
       <div class="recipe"><h3>Bigger clock</h3><p>The pitch <code>p</code> sets dot size and spacing, and the date, bar, stats and AM/PM are all placed from it, so they move with it. On the GTR Mini this goes from 13 px to 14 px per dot.</p>
 <pre class="diff"><span class="f">watchface/{{index.js:@const p = Math.floor}}</span><span class="m">-    const p = Math.floor((W * 0.8) / (SPAN + 1)) // dot pitch</span><span class="p">+    const p = Math.floor((W * 0.9) / (SPAN + 1)) // dot pitch</span></pre></div>
-      <div class="recipe"><h3>Add a new third-stat option</h3><p>Fat-burning minutes as an example: one entry in <code>THIRD_STATS</code>, its permission, and a harness fake so offline tests still run. Then set <code>THIRD = 'FAT'</code>.</p>
+      <div class="recipe"><h3>Add a new bottom-bar option</h3><p>Fat-burning minutes as an example: one entry in <code>STATS</code> (the system already has a <code>FAT_BURN</code> edit type), its permission, and a harness fake so offline tests still run. Then <code>npm run edit-assets</code> draws its preview, and it shows up in every slot's list on the watch.</p>
 <pre class="diff"><span class="f">app.json "permissions"</span><span class="p">+    "data:user.hd.fat_burning"</span>
-<span class="f">watchface/index.js (keep the import on one line: the harness strips import lines one at a time)</span><span class="m">-import { …, Weather, TIME_HOUR_FORMAT_12 } from '@zos/sensor'</span><span class="p">+import { …, Weather, FatBurning, TIME_HOUR_FORMAT_12 } from '@zos/sensor'</span><span class="m">-const THIRD = 'STAND' // 'STAND' | 'BPM' | …</span><span class="p">+const THIRD = 'FAT' // 'STAND' | 'BPM' | … | 'FAT'</span><span class="f">  in THIRD_STATS</span><span class="p">+  // fat-burning minutes today, e.g. 24</span><span class="p">+  FAT: { label: 'FAT', sensor: () => new FatBurning(), text: (s) => String(s.getCurrent()), ...onChange },</span>
-<span class="f">scripts/harness.mjs</span><span class="p">+  FatBurning: 'data:user.hd.fat_burning',     // in PERMISSION</span><span class="p">+    FatBurning: class { constructor() { need('FatBurning') } getCurrent() { return 24 } onChange() {} offChange() {} },</span>
-<span class="f">scripts/test.mjs</span><span class="p">+  ['FAT', {}, '24'],                          // in THIRD_CASES</span></pre></div>
+<span class="f">watchface/index.js (keep the import on one line: the harness strips import lines one at a time)</span><span class="m">-import { …, Weather, TIME_HOUR_FORMAT_12 } from '@zos/sensor'</span><span class="p">+import { …, Weather, FatBurning, TIME_HOUR_FORMAT_12 } from '@zos/sensor'</span><span class="f">  in STATS</span><span class="p">+  // fat-burning minutes today, e.g. 24</span><span class="p">+  FAT: { label: 'FAT', edit: 'FAT_BURN', sensor: () => new FatBurning(), text: (s) => String(s.getCurrent()), ...onChange },</span>
+<span class="f">scripts/harness.mjs</span><span class="p">+  FatBurning: 'data:user.hd.fat_burning',     // in PERMISSION</span><span class="p">+  FAT_BURN: 11,                               // in EDIT_TYPE</span><span class="p">+    FatBurning: class { constructor() { need('FatBurning') } getCurrent() { return 24 } onChange() {} offChange() {} },</span>
+<span class="f">scripts/test.mjs</span><span class="p">+  ['FAT', {}, '24'],                          // in STAT_CASES</span>
+<span class="f">shell</span><span class="p">+npm run edit-assets</span></pre></div>
     </div>
   </section>
 </div>
@@ -232,7 +233,7 @@ const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 const DIGIT_COL = [0, 6, 14, 20], COLON_COL = 12, SPAN = 24, BAR_DOTS = 20, LOW_BATTERY = 20
 
-const S = { dev: 'gtr', aod: false, live: true, fixed: '11:56', h12: true, bat: 88, steps: 300, bpm: 75, third: 'STAND', stand: 7, standGoal: 12, sel: 'clock', gd: 1 }
+const S = { dev: 'gtr', aod: false, live: true, fixed: '11:56', h12: true, bat: 88, steps: 300, bpm: 75, slots: ['BAT', 'STEPS', 'STAND'], stand: 7, standGoal: 12, sel: 'clock', gd: 1 }
 const glyphs = JSON.parse(JSON.stringify(GLYPHS0))
 const pal = {}; for (const k in PAL0) pal[k] = PAL0[k].hex
 
@@ -278,10 +279,12 @@ function isoWeek(d) {
   const thu = t + (3 - ((new Date(t).getUTCDay() + 6) % 7)) * DAY
   return 1 + Math.floor((thu - Date.UTC(new Date(thu).getUTCFullYear(), 0, 1)) / DAY / 7)
 }
-// [label, value, colour] for the third stat; sample values for options without a control
-function third(t) {
+// [label, value, colour] for a bottom-bar stat; sample values for stats without a control
+function stat(key, t) {
   const C = pal
-  switch (S.third) {
+  switch (key) {
+    case 'BAT': return ['BAT', `${S.bat}%`, S.bat <= LOW_BATTERY ? C.red : C.fg]
+    case 'STEPS': return ['STEPS', String(S.steps), C.fg]
     case 'STAND': return ['STAND', `${S.stand}/${S.standGoal}`, C.fg]
     case 'BPM': return ['BPM', S.bpm > 0 ? String(S.bpm) : '--', C.fg]
     case 'PAI': return ['PAI', '86', C.fg]
@@ -291,6 +294,7 @@ function third(t) {
     case 'STRESS': return ['STRESS', '32', C.fg]
     case 'HILO': return ['HI/LO', '24/18', C.fg]
     case 'WEEK': return ['WEEK', `W${isoWeek(t)}`, C.fg]
+    case 'NONE': return ['', '', C.fg]
   }
 }
 function draw() {
@@ -336,7 +340,7 @@ function draw() {
 
     const colW = 104, valY = barY + 14
     const col = (dx, name, v, fill) => { const x = cx + dx - colW / 2; return text(x, valY, colW, 34, 24, fill, v) + text(x, valY + 34, colW, 20, 12, C.grey, name) }
-    g.stats = col(-112, 'BAT', `${S.bat}%`, low ? C.red : C.fg) + col(0, 'STEPS', String(S.steps), C.fg) + col(112, ...third(t))
+    g.stats = [-112, 0, 112].map((dx, i) => col(dx, ...stat(S.slots[i], t))).join('')
     hit.push(['stats', box(cx - 112 - colW / 2, valY, 224 + colW, 56)])
   }
 
@@ -390,11 +394,11 @@ const COMP = {
     sum: '20 dots under the clock, one per 5 %. Filled dots are white; at 20 % and below the filled dots and the percentage both turn red. Drag the battery slider to see it.',
     knobs: [['BAR_DOTS = 20', 'index.js:@const BAR_DOTS', 'Number of dots.'], ['top + 8 * p', 'index.js:@const barY = top + 8 * p', 'Vertical position: one empty row below the clock.'], ['p * 0.85', 'index.js:@const bp = Math.round', 'Dot spacing.'], ['LOW_BATTERY = 20', 'theme.js:@export const LOW_BATTERY', 'Threshold for red.'], ['drawBattery()', 'index.js:@=  drawBattery() {~6', 'Fill and colour logic, called on every battery change.']],
     snips: ['bar', 'drawBattery'] },
-  stats: { name: 'BAT · STEPS · STAND', region: true, where: 'buildLive() · THIRD_STATS',
-    sum: 'Three columns, value over a caps label. Each sensor\'s change callback writes its text, so values refresh without reopening the face. The third column is swappable: THIRD picks one of nine options, from STAND (hours stood over the goal, e.g. 7/12) to WEEK (ISO week, no sensor at all). Options with no change event (PAI, HI/LO, WEEK) refresh on the minute redraw. Try them with the 3rd stat picker; values other than STAND and BPM are samples.',
-    knobs: [['THIRD', 'index.js:@const THIRD = ', 'Which third stat to show: STAND, BPM, PAI, KCAL, KM, SPO2, STRESS, HILO or WEEK. The only line to change to swap.'], ['THIRD_STATS', 'index.js:@const THIRD_STATS', 'One entry per option: label, sensor, text format, and watch/unwatch when the sensor has a change event. Add an entry to add an option.'], ['colW = 104', 'index.js:@const colW = 104', 'Column width. About 5 characters fit at size 24, so 12/12 still fits.'], ['barY + 14', 'index.js:@const valY = barY + 14', 'Values sit 14 px under the battery bar.'], ['-112 · 0 · 112', 'index.js:@this.batText = col(~3', 'Column offsets from centre and their labels.'], ['24 · 12', 'index.js:@label(x, valY, colW~1', 'Value and label font sizes.'], ['permissions', 'app.json:@"permissions"~10', 'Every sensor throws without its permission.']],
-    note: 'Only the chosen option\'s sensor is created, so the other costs nothing on the watch. app.json lists every option\'s permission so swapping is one line; the watch asks for all of them on install, so trim the list once you settle on one. Sensors throw PERMISSION DENIED on the watch unless app.json lists them, and harness.mjs enforces the same rule offline, so a new option needs a fake there too. Tests pick an option with run({ third: \'BPM\' }).',
-    snips: ['third', 'stats', 'destroy', 'harnessPerm', 'harnessFakes'] },
+  stats: { name: 'Bottom bar', region: true, where: 'buildLive() · buildSlot() · STATS',
+    sum: 'Three slots, value over a caps label. The wearer picks what each slot shows on the watch: long-press the face, tap the pencil, tap a slot and swipe through the 12 options (BAT, STEPS, STAND, BPM, PAI, KCAL, KM, SPO2, STRESS, HI/LO, WEEK, or NONE for an empty slot). Each slot is a WATCHFACE_EDIT_GROUP; after edit mode the face rebuilds and buildSlot() reads the pick with getProperty(CURRENT_TYPE). Stats with a change event redraw from it; the rest (BAT, PAI, HI/LO, WEEK) redraw every minute and on battery change. Try it with the Slots pickers; values other than BAT, STEPS, STAND and BPM are samples.',
+    knobs: [['SLOTS', 'index.js:@const SLOTS = [~4', 'The three slots: edit id, offset from centre, and the pick before the wearer changes anything (BAT · STEPS · STAND). Firmware without edit mode always shows these.'], ['STATS', 'index.js:@const STATS = {', 'One entry per option: label, edit type, sensor, text format, and watch/unwatch when the sensor has a change event. Add an entry to add an option.'], ['edit', 'index.js:@edit: 100001', 'The system edit_type name, or a custom number ≥ 100000 with a title for options the system has no type for (WEEK, NONE).'], ['WATCHFACE_EDIT_GROUP', 'index.js:@ui.createWidget(ui.widget.WATCHFACE_EDIT_GROUP~16', 'The edit-mode slot: frame images, every option with its preview, and the name tag above it.'], ['colW = 104', 'index.js:@const colW = 104', 'Column width. About 5 characters fit at size 24, so 12/12 still fits.'], ['barY + 14', 'index.js:@const valY = barY + 14', 'Values sit 14 px under the battery bar.'], ['"editable": 1', 'app.json:@"editable"', 'Turns on edit mode for the target.'], ['permissions', 'app.json:@"permissions"~10', 'Every option\'s permission: the wearer can pick any of them.']],
+    note: 'Only the three picked stats create a sensor, so the other options cost nothing. The edit images live in assets/&lt;target&gt;/edit/ and come from npm run edit-assets, which renders each preview from the harness, so re-run it after adding or reformatting a stat. Tests pick slots with run({ slots: [\'KM\', , \'WEEK\'] }) and run({ edit: false }) for firmware without edit mode.',
+    snips: ['slots', 'stats', 'slot', 'passive', 'destroy', 'harnessEdit', 'harnessPerm', 'harnessFakes'] },
   ampm: { name: 'AM / PM', region: true, where: 'build() · drawTime()',
     sum: 'Shown under everything only when the watch is set to 12-hour; in 24-hour mode the label is empty. Reading the setting needs getHourFormat() from API 2.1, so older firmware stays on 24-hour.',
     knobs: [['top + 8 * p + 78', 'index.js:@this.ampm = label(', 'Vertical position.'], ['16', 'index.js:@this.ampm = label(', 'Font size.'], ['getHourFormat()', 'index.js:@const h12 = ', '12/24 h detection.'], ['raw < 12', 'index.js:@this.ampm.setProperty', 'AM / PM choice.']],
@@ -411,7 +415,7 @@ const COMP = {
     extra: 'flow', snips: ['imports', 'init', 'buildTail', 'destroy'] },
   targets: { name: 'app.json targets', where: 'app.json',
     sum: 'app.json declares appType "watchface", the sensor permissions, and one entry per device. Both targets point at the same watchface/index; the code reads the screen size and shape at runtime, so the rim switches shape on its own.',
-    knobs: [['"appType": "watchface"', 'app.json:@"appType"', 'Makes it a face, not a mini-app.'], ['permissions', 'app.json:@"permissions"~10', 'Device info, steps, and every third-stat sensor. The watch asks for each on install.'], ['apiVersion 2.0.0', 'app.json:@"apiVersion"~4', 'Minimum API. 2.1 features are feature-detected in code.'], ['target key', 'app.json:@"416x416-amazfit-gtr-mini"', 'Use the same name with zeus -t.'], ['designWidth', 'app.json:@"designWidth"', 'Screen width the layout is designed at.']],
+    knobs: [['"appType": "watchface"', 'app.json:@"appType"', 'Makes it a face, not a mini-app.'], ['permissions', 'app.json:@"permissions"~10', 'Device info and every bottom-bar sensor, since the wearer can pick any of them. The watch asks for each on install.'], ['apiVersion 2.0.0', 'app.json:@"apiVersion"~4', 'Minimum API. 2.1 features are feature-detected in code.'], ['target key', 'app.json:@"416x416-amazfit-gtr-mini"', 'Use the same name with zeus -t.'], ['designWidth', 'app.json:@"designWidth"', 'Screen width the layout is designed at.']],
     note: 'To add a device: copy a target block, change the key, platforms and designWidth, and add a dev:/build: script in package.json. Add its size to TARGETS in harness.mjs so tests and previews cover it.',
     snips: ['appjson'] },
 }
@@ -437,7 +441,7 @@ function extraHTML(kind) {
     const st = (cls, code, p) => `<div class="step ${cls}"><div class="rail"><b></b><s></s></div><div class="body"><code>${code}</code><p>${p}</p></div></div>`
     return `<div class="flow">${st('', 'onInit()', 'Reads the scene (awake or AOD) and creates the Time sensor.')}
       ${st('', 'build()', 'Reads screen size and shape, computes the pitch p, then creates the date label, 140 clock dots + colon, and the AM/PM label.')}
-      ${st(S.aod ? 'skip' : 'live', 'buildLive()  · awake only', 'Rim dots and red second dot with a 1 s timer, battery bar, the three stats, and the battery, step and third-stat (stand or heart-rate) listeners.')}
+      ${st(S.aod ? 'skip' : 'live', 'buildLive()  · awake only', 'Rim dots and red second dot with a 1 s timer, battery bar, the three bottom-bar slots (edit groups) and a listener for each picked stat.')}
       ${st('', 'drawTime(true)  → onPerMinute / onPerDay', 'Paints digits, date and AM/PM now, then on every minute. Without API 2.1 it polls: every 1 s awake, 20 s in AOD.')}
       ${st('', 'onDestroy()', 'Clears both timers and removes every sensor listener.')}</div>`
   }
@@ -495,7 +499,7 @@ document.getElementById('c-time').addEventListener('input', (e) => { S.fixed = e
 document.getElementById('c-h12').addEventListener('change', (e) => { S.h12 = e.target.checked; draw() })
 document.getElementById('c-bat').addEventListener('input', (e) => { S.bat = +e.target.value; document.getElementById('v-bat').textContent = S.bat + '%'; draw() })
 document.getElementById('c-steps').addEventListener('input', (e) => { S.steps = Math.max(0, +e.target.value || 0); draw() })
-document.getElementById('c-third').addEventListener('change', (e) => { S.third = e.target.value; draw() })
+[0, 1, 2].forEach((i) => document.getElementById(`c-slot${i}`).addEventListener('change', (e) => { S.slots[i] = e.target.value; draw() }))
 document.getElementById('c-stand').addEventListener('input', (e) => { S.stand = Math.max(0, +e.target.value || 0); draw() })
 document.getElementById('c-bpm').addEventListener('input', (e) => { S.bpm = Math.max(0, +e.target.value || 0); draw() })
 

@@ -1,9 +1,10 @@
 // Offline tests for the face's logic and layout. Usage: node --test scripts/
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { run, TARGETS } from './harness.mjs'
+import { run, TARGETS, SHOW_LEVEL } from './harness.mjs'
 import { COLS, ROWS, lit } from '../watchface/dotfont.js'
 import { palette as C, LOW_BATTERY } from '../watchface/theme.js'
+import { existsSync, readdirSync } from 'node:fs'
 
 const shown = (face) =>
   face.cells.map((grid) => grid.map((w) => w.radius === face.dot.on))
@@ -48,7 +49,7 @@ test('12 h: 17:11 shows 05:11 with PM under the face; 24 h shows no AM/PM', () =
 test('AM/PM sits below the complications', () => {
   for (const target of Object.keys(TARGETS)) {
     const { face } = run({ target, now: { h12: true } })
-    assert.ok(face.ampm.y > face.thirdText.y + 50, target)
+    assert.ok(face.ampm.y > face.slots[2].text.y + 50, target)
   }
 })
 
@@ -88,35 +89,95 @@ for (const target of Object.keys(TARGETS)) {
 test('battery: 84% lights 17 of 20 dots in white', () => {
   const { face } = run({ sensors: { battery: 84 } })
   assert.equal(face.bar.filter((w) => w.color === C.fg).length, 17)
-  assert.equal(face.batText.text, '84%')
-  assert.equal(face.batText.color, C.fg)
+  assert.equal(face.slots[0].text.text, '84%')
+  assert.equal(face.slots[0].text.color, C.fg)
 })
 
 test(`battery: ${LOW_BATTERY}% and below turns red`, () => {
   const { face } = run({ sensors: { battery: LOW_BATTERY } })
-  assert.equal(face.batText.color, C.red)
+  assert.equal(face.slots[0].text.color, C.red)
   assert.ok(face.bar.some((w) => w.color === C.red))
 })
 
 const labels = (widgets) => widgets.filter((w) => w.type === 'TEXT').map((w) => w.text)
+const texts = (face) => face.slots.map((s) => s.text.text)
+const groups = (widgets) => widgets.filter((w) => w.type === 'WATCHFACE_EDIT_GROUP')
 
-test('third stat STAND: hours stood over the goal, and no heart-rate sensor', () => {
-  const { face, widgets } = run({ third: 'STAND', sensors: { stand: 7, standGoal: 12 } })
-  assert.equal(face.thirdText.text, '7/12')
-  assert.ok(labels(widgets).includes('STAND'))
-  assert.ok(!labels(widgets).includes('BPM'))
-  assert.equal(run({ third: 'STAND', sensors: { stand: 3, standGoal: 0 } }).face.thirdText.text, '3')
+test('bottom bar starts as BAT · STEPS · STAND', () => {
+  const { face, widgets } = run({ sensors: { battery: 84, steps: 8412, stand: 7, standGoal: 12 } })
+  assert.deepEqual(face.slots.map((s) => s.key), ['BAT', 'STEPS', 'STAND'])
+  assert.deepEqual(texts(face), ['84%', '8412', '7/12'])
+  for (const l of ['BAT', 'STEPS', 'STAND']) assert.ok(labels(widgets).includes(l))
 })
 
-test('third stat BPM: last reading, -- before the first one', () => {
-  const { face, widgets } = run({ third: 'BPM', sensors: { hr: 64 } })
-  assert.equal(face.thirdText.text, '64')
-  assert.ok(labels(widgets).includes('BPM'))
-  assert.equal(run({ third: 'BPM', sensors: { hr: 0 } }).face.thirdText.text, '--')
+test('firmware without edit mode shows the default picks', () => {
+  const { face, widgets } = run({ edit: false, slots: ['KM', 'KM', 'KM'] })
+  assert.deepEqual(face.slots.map((s) => s.key), ['BAT', 'STEPS', 'STAND'])
+  assert.equal(groups(widgets).length, 0)
 })
 
-// [option, sensors, expected text]; the widest values each option can reach, plus its empty state
-const THIRD_CASES = [
+test('one edit group per slot, each offering every stat with a distinct type', () => {
+  const { widgets } = run()
+  const g = groups(widgets)
+  assert.deepEqual(g.map((w) => w.edit_id), [101, 102, 103])
+  for (const w of g) {
+    const types = w.optional_types.map((o) => o.type)
+    assert.ok(types.every((t) => typeof t === 'number'), `undefined edit type in ${JSON.stringify(types)}`)
+    assert.equal(new Set(types).size, types.length, 'two options share an edit type')
+    assert.equal(w.count, types.length)
+    assert.ok(types.includes(w.default_type))
+    // custom types (not a system edit_type) need a number ≥ 100000 and a title
+    for (const o of w.optional_types.filter((o) => o.type >= 100000)) assert.ok(o.title_en, `custom type ${o.type} has no title`)
+  }
+})
+
+test('in edit mode only the preview images show: slot text and AM/PM are hidden', () => {
+  const { face } = run({ now: { h12: true } })
+  for (const w of [face.ampm, ...face.slots.flatMap((s) => [s.text, s.label])])
+    assert.equal(w.show_level & SHOW_LEVEL.ONLY_EDIT, 0, `${w.text} shows in edit mode`)
+  assert.equal(face.slots[0].text.show_level & SHOW_LEVEL.ONLY_NORMAL, SHOW_LEVEL.ONLY_NORMAL)
+})
+
+for (const target of Object.keys(TARGETS))
+  test(`${target}: the name tag sits under the slots, on screen and below the clock`, () => {
+    const { widgets, face, H } = run({ target })
+    const clockBottom = Math.max(...face.cells.flat().map((w) => w.center_y + w.radius))
+    for (const g of groups(widgets)) {
+      const top = g.y + g.tips_y
+      assert.ok(top > clockBottom && top + 32 <= H, `${target}: tag at y ${top}–${top + 32}`)
+    }
+  })
+
+test('every edit-mode image exists for every target', () => {
+  const [w] = groups(run().widgets)
+  const files = [w.select_image, w.un_select_image, w.tips_BG, ...w.optional_types.map((o) => o.preview)]
+  for (const target of readdirSync('assets'))
+    for (const f of files) assert.ok(existsSync(`assets/${target}/${f}`), `assets/${target}/${f} is missing`)
+})
+
+test('battery and steps can go in any slot; the same stat can show twice', () => {
+  const { face } = run({ slots: ['STAND', 'BAT', 'BAT'], sensors: { battery: 12, stand: 7, standGoal: 12 } })
+  assert.deepEqual(texts(face), ['7/12', '12%', '12%'])
+  assert.equal(face.slots[1].text.color, C.red)
+  assert.deepEqual(texts(run({ slots: ['STEPS', 'PAI', 'STEPS'] }).face), ['8412', '86', '8412'])
+})
+
+test('NONE leaves a slot empty, so the bar can show fewer than 3 stats', () => {
+  const { face } = run({ slots: ['NONE', 'STEPS', 'NONE'] })
+  assert.deepEqual(texts(face), ['', '8412', ''])
+  assert.deepEqual(face.slots.map((s) => s.label.text), ['', 'STEPS', ''])
+})
+
+test('STAND shows a bare count when there is no goal; BPM shows -- before the first reading', () => {
+  assert.equal(run({ sensors: { stand: 3, standGoal: 0 } }).face.slots[2].text.text, '3')
+  assert.equal(run({ slots: [, , 'BPM'], sensors: { hr: 64 } }).face.slots[2].text.text, '64')
+  assert.equal(run({ slots: [, , 'BPM'], sensors: { hr: 0 } }).face.slots[2].text.text, '--')
+})
+
+// [stat, sensors, expected text]; the widest values each stat can reach, plus its empty state
+const STAT_CASES = [
+  ['BAT', { battery: 100 }, '100%'],
+  ['STEPS', { steps: 12345 }, '12345'],
   ['STAND', { stand: 12, standGoal: 12 }, '12/12'],
   ['PAI', { pai: 86.4 }, '86'],
   ['KCAL', { kcal: 412 }, '412'],
@@ -135,28 +196,31 @@ const THIRD_CASES = [
   ['WEEK', {}, 'W48'], // Sun 29 Nov 2026
 ]
 
-for (const [third, sensors, want] of THIRD_CASES) {
-  test(`third stat ${third}: ${JSON.stringify(sensors)} → ${want}, and it fits the column`, () => {
+for (const [stat, sensors, want] of STAT_CASES) {
+  test(`${stat}: ${JSON.stringify(sensors)} → ${want}, and it fits the column`, () => {
     for (const target of Object.keys(TARGETS)) {
-      const { face } = run({ target, third, sensors })
-      assert.equal(face.thirdText.text, want)
-      // Space Mono advance ≈ 0.6 em, plus char_space per glyph
-      const width = want.length * (face.thirdText.text_size * 0.6 + face.thirdText.char_space)
-      assert.ok(width <= face.thirdText.w, `${target}: ${width}px in a ${face.thirdText.w}px column`)
+      const { face } = run({ target, slots: [stat, stat, stat], sensors })
+      for (const { text } of face.slots) {
+        assert.equal(text.text, want)
+        // Space Mono advance ≈ 0.6 em, plus char_space per glyph
+        const width = want.length * (text.text_size * 0.6 + text.char_space)
+        assert.ok(width <= text.w, `${target}: ${width}px in a ${text.w}px column`)
+      }
     }
   })
 }
 
 test('ISO week edges: 1 Jan 2027 is week 53, 4 Jan 2027 is week 1', () => {
-  assert.equal(run({ third: 'WEEK', now: { year: 2027, month: 1, date: 1, day: 5 } }).face.thirdText.text, 'W53')
-  assert.equal(run({ third: 'WEEK', now: { year: 2027, month: 1, date: 4, day: 1 } }).face.thirdText.text, 'W1')
+  const week = (now) => run({ slots: [, , 'WEEK'], now }).face.slots[2].text.text
+  assert.equal(week({ year: 2027, month: 1, date: 1, day: 5 }), 'W53')
+  assert.equal(week({ year: 2027, month: 1, date: 4, day: 1 }), 'W1')
 })
 
-test('options without a change event refresh on the minute redraw', () => {
-  const { face, set } = run({ third: 'WEEK', now: { year: 2026, month: 11, date: 29, m: 59 } })
+test('stats without a change event refresh on the minute redraw', () => {
+  const { face, set } = run({ slots: [, , 'WEEK'], now: { year: 2026, month: 11, date: 29, m: 59 } })
   set({ month: 11, date: 30, day: 1, h: 0, m: 0 })
   face.time.minute()
-  assert.equal(face.thirdText.text, 'W49')
+  assert.equal(face.slots[2].text.text, 'W49')
 })
 
 test('AOD: only grey digits and the date — no red, no rim, no timers', () => {
@@ -165,5 +229,6 @@ test('AOD: only grey digits and the date — no red, no rim, no timers', () => {
   assert.ok(visible.every((w) => w.color === C.grey), 'a non-grey dot is drawn in AOD')
   assert.equal(widgets.filter((w) => w.type === 'TEXT' && w.text).length, 1, 'only the date has text')
   assert.equal(face.sec, undefined)
+  assert.equal(groups(widgets).length, 0, 'no edit groups in AOD')
   assert.equal(timers.length, 0)
 })

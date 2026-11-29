@@ -17,7 +17,7 @@
 | `npm run dev:gtr` / `dev:bip` | เปิดหน้าปัดใน Simulator และรีโหลดทุกครั้งที่เซฟ |
 | `zeus preview -t <target>` | สร้าง QR code ให้สแกนติดตั้งบนนาฬิกาจริง |
 | `npm run build:gtr` / `build:bip` | build ไฟล์ `.zab` ลงใน `dist/` |
-| `npm run icon` | วาด `icon.png` ใหม่ให้ทุก target |
+| `npm run icon` | วาด `icon.png` ของทุก target ใหม่จากหน้าปัดตอน 10:08 (ใช้ภาพนี้ในรายการหน้าปัดบนนาฬิกา) และวาดโลโก้ `docs/logo.png` |
 | `node docs/guide/build.mjs` | สร้างหน้า [`guide/index.html`](guide/index.html) (Watch Face Anatomy) ใหม่หลังแก้โค้ด |
 
 Target ที่รองรับ: `416x416-amazfit-gtr-mini` (Amazfit GTR Mini) และ `390x450-amazfit-bip-6` (Amazfit Bip 6)

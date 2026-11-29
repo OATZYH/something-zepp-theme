@@ -37,7 +37,7 @@ function find(file, spec, from = 1) {
 const R = {
   imports: ['index.js', "from '@zos/ui'", "from './dotfont'"],
   consts: ['index.js', 'const DAYS', 'const SPAN'],
-  third: ['index.js', '// ---- third stat column', '=}'],
+  slots: ['index.js', '// ---- bottom bar: three slots', 'const typeOf'],
   rim: ['index.js', '// 60 points evenly', '=}'],
   dot: ['index.js', '// CIRCLE ignores a partial', 'w.setProperty(prop.MORE, w.opts)~1'],
   label: ['index.js', 'function label(', '=}'],
@@ -48,7 +48,9 @@ const R = {
   buildTail: ['index.js', 'if (!this.aod) this.buildLive', '=  },'],
   rimLive: ['index.js', '// everything that only lives', 'this.secTimer = setInterval'],
   bar: ['index.js', '// ---- battery: dotted', '=    )'],
-  stats: ['index.js', '// ---- complications', '=  },'],
+  stats: ['index.js', '// ---- bottom bar: three user-picked', '=  },'],
+  slot: ['index.js', '=  buildSlot(slot, x, y, w) {', '=  },'],
+  passive: ['index.js', '// stats without a change event (BAT', '=  },'],
   tick: ['index.js', '=  tick() {', '=  },'],
   drawTime: ['index.js', '=  drawTime(force) {', '=  },'],
   drawBattery: ['index.js', '=  drawBattery() {', '=  },'],
@@ -58,6 +60,7 @@ const R = {
   appjson: ['app.json', '"permissions"', '"designWidth"~1'],
   harnessPerm: ['harness.mjs', '// APIs that throw PERMISSION', '=}'],
   harnessFakes: ['harness.mjs', 'Battery: class', 'Stand: class'],
+  harnessEdit: ['harness.mjs', "if (type === 'WATCHFACE_EDIT_GROUP')", '=    }'],
 }
 const snippets = {}
 for (const [k, [short, a, b]] of Object.entries(R)) {
