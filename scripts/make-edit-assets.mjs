@@ -2,13 +2,15 @@
 // preview per stat showing a sample value in the face's own style (values come from the harness, so they
 // always match the face's formatting). macOS only: SVG → PNG through Quick Look, then cropped with sips.
 // Usage: npm run edit-assets   (re-run after adding a stat to STATS)
-import { deflateSync } from 'node:zlib'
 import { mkdirSync, mkdtempSync, writeFileSync, readdirSync, copyFileSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { run } from './harness.mjs'
 import { palette as C } from '../watchface/theme.js'
+import { SMALL_COLS, SMALL_ROWS, GLYPH_SETS, valueSet } from '../watchface/dotfont.js'
+import { encodePNG } from './png.mjs'
+import { glyphDots } from './make-glyphs.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const FONT = `${root}assets/416x416-amazfit-gtr-mini/fonts/SpaceMono-Regular.ttf`
@@ -33,6 +35,15 @@ function png(file, w, h, body) {
 
 const text = (y, size, color, s) =>
   `<text x="${W / 2}" y="${y}" font-size="${size}" letter-spacing="${Math.round(size / 6)}" fill="${hex(color)}" text-anchor="middle" dominant-baseline="central">${s}</text>`
+// the slot's value in small dots, laid out like dotText() in the face (centred, middle at y 15)
+function dotValue(str, alarm) {
+  const set = valueSet(str, alarm)
+  const p = GLYPH_SETS[set].pitch, adv = (SMALL_COLS + 1) * p
+  const x0 = W / 2 - (str.length * adv - p) / 2, y0 = 15 - (SMALL_ROWS * p) / 2
+  return [...str].flatMap((ch, i) =>
+    glyphDots(ch, GLYPH_SETS[set]).map(([x, y, r, col]) => `<circle cx="${x0 + i * adv + x}" cy="${y0 + y}" r="${r}" fill="${hex(col)}"/>`)
+  ).join('')
+}
 
 // Quick Look loses transparency, so the frames and the tag (drawn over the face) are rasterised here instead:
 // a rounded rectangle, filled or stroked, anti-aliased by 4×4 supersampling
@@ -56,13 +67,6 @@ function roundRect(file, w, h, r, color, stroke) {
     }
   writeFileSync(file, encodePNG(w, h, raw))
 }
-function encodePNG(w, h, raw) {
-  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
-  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
-  const chunk = (t, d) => { const len = Buffer.alloc(4); len.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]) }
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
-}
 
 const out = `${root}preview/edit`
 mkdirSync(out, { recursive: true })
@@ -79,7 +83,7 @@ for (const { preview } of group.optional_types) {
   const body = `<rect width="${W}" height="${H}" fill="#000"/>` +
     (key === 'NONE'
       ? text(H / 2, 12, C.mute, 'EMPTY')
-      : text(17, 24, C.fg, s.text.text) + text(44, 12, C.grey, s.label.text))
+      : dotValue(s.text.text, s.text.set[0] === 'r') + text(42, 13, C.grey, s.label.text))
   png(`${out}/${key.toLowerCase()}.png`, W, H, body)
 }
 

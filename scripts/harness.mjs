@@ -2,6 +2,8 @@
 // creates, and can render the result to SVG. No simulator, no watch. Used by test.mjs and preview.mjs.
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { SMALL_COLS, SMALL_ROWS, smallLit, GLYPH_SETS } from '../watchface/dotfont.js'
+import { palette } from '../watchface/theme.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const read = (f) => readFileSync(`${root}watchface/${f}`, 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '')
@@ -64,6 +66,9 @@ export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, 
       // on the device a CIRCLE silently ignores prop.MORE unless it carries the full option set
       if (type === 'CIRCLE' && !['center_x', 'center_y', 'radius', 'color'].every((p) => p in v))
         throw new Error(`partial prop.MORE on CIRCLE is ignored on device: ${JSON.stringify(v)}`)
+      // assume IMG behaves the same; the face always re-sends the full set
+      if (type === 'IMG' && !['x', 'y', 'w', 'h', 'src'].every((p) => p in v))
+        throw new Error(`partial prop.MORE on IMG: ${JSON.stringify(v)}`)
       Object.assign(w, v)
     }
     widgets.push(w)
@@ -71,7 +76,7 @@ export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, 
   }
   const env = {
     createWidget,
-    widget: { TEXT: 'TEXT', CIRCLE: 'CIRCLE', ...(edit && { WATCHFACE_EDIT_GROUP: 'WATCHFACE_EDIT_GROUP' }) },
+    widget: { TEXT: 'TEXT', CIRCLE: 'CIRCLE', IMG: 'IMG', ...(edit && { WATCHFACE_EDIT_GROUP: 'WATCHFACE_EDIT_GROUP' }) },
     prop: { MORE: 'MORE', TEXT: 'TEXT', CURRENT_TYPE: 'CURRENT_TYPE' },
     edit_type: edit ? EDIT_TYPE : undefined,
     show_level: SHOW_LEVEL,
@@ -134,6 +139,18 @@ export function svg({ widgets, W, H, round }, { font, square } = {}) {
   for (const w of widgets) {
     if (w.type === 'CIRCLE' && w.alpha !== 0)
       out += `<circle cx="${w.center_x}" cy="${w.center_y}" r="${w.radius}" fill="${hex(w.color)}"/>`
+    // dot text glyphs: redraw the glyph's dots from the font instead of embedding the PNG
+    const g = w.type === 'IMG' && w.src.match(/^dot\/(\w+)\/(\d+)\.png$/)
+    if (g) {
+      const { pitch: p, color, off } = GLYPH_SETS[g[1]]
+      const ch = String.fromCharCode(Number(g[2]))
+      for (let r = 0; r < SMALL_ROWS; r++)
+        for (let c = 0; c < SMALL_COLS; c++) {
+          const on = smallLit(ch, r, c)
+          if (on || (off && ch !== ' '))
+            out += `<circle cx="${w.x + (c + 0.5) * p}" cy="${w.y + (r + 0.5) * p}" r="${(on ? 0.42 : 0.2) * p}" fill="${hex(on ? palette[color] : palette.s2)}"/>`
+        }
+    }
     if (w.type === 'TEXT')
       out += `<text x="${w.x + w.w / 2}" y="${w.y + w.h / 2}" font-family="Space Mono, monospace" font-size="${w.text_size}" letter-spacing="${w.char_space}" fill="${hex(w.color)}" text-anchor="middle" dominant-baseline="central">${w.text}</text>`
   }

@@ -265,6 +265,16 @@ function rim(W, H, round) {
 const lit = (d, r, c) => glyphs[d][r][c] === '#'
 const circ = (x, y, r, fill) => `<circle cx="${Math.round(x * 10) / 10}" cy="${Math.round(y * 10) / 10}" r="${r}" fill="${fill}"/>`
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+// small dot text centred on (cx, cy), laid out like dotText() in index.js
+const dotText = (cx, cy, str, set, colorOverride) => {
+  const { pitch: q, color } = SETS0[set], fill = colorOverride || pal[color], rows = SMALL0[' '].length, cols = SMALL0[' '][0].length, adv = (cols + 1) * q
+  const x0 = cx - (str.length * adv - q) / 2, y0 = cy - (rows * q) / 2
+  let o = ''
+  ;[...str].forEach((ch, i) => (SMALL0[ch] || SMALL0[' ']).forEach((row, r) => [...row].forEach((d, c) => {
+    if (d === '#') o += circ(x0 + i * adv + (c + 0.5) * q, y0 + (r + 0.5) * q, 0.42 * q, fill)
+  })))
+  return o
+}
 const text = (x, y, w, h, size, fill, t) => t ? `<text x="${x + w / 2}" y="${y + h / 2}" font-family="Space Mono, monospace" font-size="${size}" letter-spacing="${Math.round(size / 6)}" fill="${fill}" text-anchor="middle" dominant-baseline="central">${esc(t)}</text>` : ''
 const box = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`
 
@@ -306,9 +316,9 @@ function draw() {
   const h = S.h12 ? raw % 12 || 12 : raw
   const g = { rim: '', date: '', clock: '', ampm: '', battery: '', stats: '' }, hit = []
 
-  const dateY = top - p - 40
-  g.date = text(0, dateY, W, 28, 18, aod ? C.mute : C.grey, `${DAYS[(t.getDay() + 6) % 7]} · ${String(t.getDate()).padStart(2, '0')} ${MONTHS[t.getMonth()]}`)
-  hit.push(['date', box(cx - 120, dateY, 240, 28)])
+  const dateY = top - p - 26
+  g.date = dotText(cx, dateY, `${DAYS[(t.getDay() + 6) % 7]} ${String(t.getDate()).padStart(2, '0')} ${MONTHS[t.getMonth()]}`, aod ? 'm4' : 'g4')
+  hit.push(['date', box(cx - 120, dateY - 18, 240, 36)])
 
   const digits = [Math.floor(h / 10), h % 10, Math.floor(m / 10), m % 10]
   digits.forEach((d, i) => {
@@ -322,9 +332,9 @@ function draw() {
   for (const r of [2, 4]) g.clock += circ(left + COLON_COL * p, top + r * p, on, aod ? C.grey : C.fg)
   hit.push(['clock', box(left - p * 0.7, top - p * 0.7, SPAN * p + p * 1.4, 6 * p + p * 1.4)])
 
-  const ampmY = top + 8 * p + 78
-  g.ampm = text(0, ampmY, W, 24, 16, aod ? C.mute : C.grey, S.h12 ? (raw < 12 ? 'AM' : 'PM') : '')
-  hit.push(['ampm', box(cx - 40, ampmY, 80, 24)])
+  const ampmY = H - 44
+  g.ampm = dotText(cx, ampmY, S.h12 ? (raw < 12 ? 'AM' : 'PM') : '', aod ? 'm4' : 'g4')
+  hit.push(['ampm', box(cx - 40, ampmY - 16, 80, 32)])
 
   if (!aod) {
     const pts = rim(W, H, round)
@@ -338,8 +348,8 @@ function draw() {
     for (let i = 0; i < BAR_DOTS; i++) g.battery += circ(Math.round(barLeft + i * bp), barY, 3, i < n ? (low ? C.red : C.fg) : C.s3)
     hit.push(['battery', box(barLeft - 9, barY - 9, (BAR_DOTS - 1) * bp + 18, 18)])
 
-    const colW = 104, valY = barY + 14
-    const col = (dx, name, v, fill) => { const x = cx + dx - colW / 2; return text(x, valY, colW, 34, 24, fill, v) + text(x, valY + 34, colW, 20, 12, C.grey, name) }
+    const colW = 104, valY = barY + 22
+    const col = (dx, name, v, fill) => { const x = cx + dx - colW / 2; return dotText(cx + dx, valY + 15, v, 'f' + (v.length > 4 ? 3 : 4), fill) + text(x, valY + 32, colW, 20, 13, C.grey, name) }
     g.stats = [-112, 0, 112].map((dx, i) => col(dx, ...stat(S.slots[i], t))).join('')
     hit.push(['stats', box(cx - 112 - colW / 2, valY, 224 + colW, 56)])
   }
@@ -382,9 +392,9 @@ const COMP = {
     note: 'rim() returns points, not widgets, so tick() reuses them: the red dot moves to rim[seconds]. On a round screen it is a circle; on the Bip 6 it walks a rounded rectangle by arc length, so the points stay evenly spaced through the corners.',
     snips: ['rim', 'rimLive', 'tick'] },
   date: { name: 'Date', region: true, where: 'build() · drawTime()',
-    sum: 'Weekday, date and month in Space Mono caps, centred above the clock. The text is written by drawTime(), so it updates with the minute redraw and again at midnight via onPerDay.',
-    knobs: [['top - p - 40', 'index.js:@this.date = label(', 'Vertical position, measured up from the clock\'s first dot row.'], ['18', 'index.js:@this.date = label(', 'Font size. Letter spacing is size / 6.'], ['C.grey / C.mute', 'index.js:@this.date = label(', 'Colour awake / in AOD.'], ['DAYS, MONTHS', 'index.js:@const DAYS~1', 'Labels. Zepp\'s getDay() returns 1 for Monday, so DAYS starts at MON.'], ['`${…} · ${dd} ${…}`', 'index.js:@this.date.setProperty', 'Format string.']],
-    snips: ['label', 'buildDate', 'drawTime'] },
+    sum: 'Weekday, date and month in 5×7 dots at pitch 4, centred above the clock. Each character is one IMG widget showing a pre-rendered glyph (assets/<target>/dot/), so the text matches the clock without adding a CIRCLE per dot. drawTime() writes it, so it updates with the minute redraw and again at midnight via onPerDay.',
+    knobs: [['top - p - 26', 'index.js:@this.date = dotText(', 'Vertical centre, measured up from the clock\'s first dot row.'], ['g4 / m4', 'index.js:@this.date = dotText(', 'Glyph set awake / in AOD: grey or mute, pitch 4.'], ['GLYPH_SETS', 'dotfont.js:@export const GLYPH_SETS~7', 'Each set\'s pitch, colour and characters. Run npm run glyphs after a change.'], ['SMALL', 'dotfont.js:@const SMALL = {', 'The small 5×7 font: one row string per character, \'#\' = lit. Digits reuse the clock\'s glyphs.'], ['DAYS, MONTHS', 'index.js:@const DAYS~1', 'Labels. Zepp\'s getDay() returns 1 for Monday, so DAYS starts at MON.'], ['`${…} ${dd} ${…}`', 'index.js:@this.date.show(', 'Format string.']],
+    snips: ['dotText', 'buildDate', 'small', 'drawTime'] },
   clock: { name: 'Dot-matrix clock', region: true, where: 'build() · drawTime() · dotfont.js',
     sum: 'Four 5×7 digits and a two-dot colon: 142 CIRCLE widgets, created once in build(). Each minute drawTime() looks up every dot in dotfont.js and changes only its radius and colour. Hours white, minutes red.',
     knobs: [['W * 0.8', 'index.js:@const p = Math.floor', 'Clock width as a share of the screen. Sets the pitch p, which the rest of the layout is measured in.'], ['cy - 4 * p', 'index.js:@const top = cy - 4 * p', 'First dot row: the block sits one pitch above centre.'], ['p * 0.42 · p * 0.2', 'index.js:@this.dot = { on', 'Lit and unlit dot radius.'], ['DIGIT_COL · COLON_COL', 'index.js:@const DIGIT_COL~1', 'Start column of each digit and the colon (5 columns + 1 gap).'], ['i < 2 ? C.fg : C.accent', 'index.js:@i < 2 ? C.fg : C.accent', 'Hours white, minutes red.'], ['GLYPHS', 'dotfont.js:@const GLYPHS~11', 'Digit shapes. Edit one below.']],
@@ -396,12 +406,12 @@ const COMP = {
     snips: ['bar', 'drawBattery'] },
   stats: { name: 'Bottom bar', region: true, where: 'buildLive() · buildSlot() · STATS',
     sum: 'Three slots, value over a caps label. The wearer picks what each slot shows on the watch: long-press the face, tap the pencil, tap a slot and swipe through the 12 options (BAT, STEPS, STAND, BPM, PAI, KCAL, KM, SPO2, STRESS, HI/LO, WEEK, or NONE for an empty slot). Each slot is a WATCHFACE_EDIT_GROUP; after edit mode the face rebuilds and buildSlot() reads the pick with getProperty(CURRENT_TYPE). Stats with a change event redraw from it; the rest (BAT, PAI, HI/LO, WEEK) redraw every minute and on battery change. Try it with the Slots pickers; values other than BAT, STEPS, STAND and BPM are samples.',
-    knobs: [['SLOTS', 'index.js:@const SLOTS = [~4', 'The three slots: edit id, offset from centre, and the pick before the wearer changes anything (BAT · STEPS · STAND). Firmware without edit mode always shows these.'], ['STATS', 'index.js:@const STATS = {', 'One entry per option: label, edit type, sensor, text format, and watch/unwatch when the sensor has a change event. Add an entry to add an option.'], ['edit', 'index.js:@edit: 100001', 'The system edit_type name, or a custom number ≥ 100000 with a title for options the system has no type for (WEEK, NONE).'], ['WATCHFACE_EDIT_GROUP', 'index.js:@ui.createWidget(ui.widget.WATCHFACE_EDIT_GROUP~16', 'The edit-mode slot: frame images, every option with its preview, and the name tag above it.'], ['colW = 104', 'index.js:@const colW = 104', 'Column width. About 5 characters fit at size 24, so 12/12 still fits.'], ['barY + 14', 'index.js:@const valY = barY + 14', 'Values sit 14 px under the battery bar.'], ['"editable": 1', 'app.json:@"editable"', 'Turns on edit mode for the target.'], ['permissions', 'app.json:@"permissions"~10', 'Every option\'s permission: the wearer can pick any of them.']],
+    knobs: [['SLOTS', 'index.js:@const SLOTS = [~4', 'The three slots: edit id, offset from centre, and the pick before the wearer changes anything (BAT · STEPS · STAND). Firmware without edit mode always shows these.'], ['STATS', 'index.js:@const STATS = {', 'One entry per option: label, edit type, sensor, text format, and watch/unwatch when the sensor has a change event. Add an entry to add an option.'], ['edit', 'index.js:@edit: 100001', 'The system edit_type name, or a custom number ≥ 100000 with a title for options the system has no type for (WEEK, NONE).'], ['WATCHFACE_EDIT_GROUP', 'index.js:@ui.createWidget(ui.widget.WATCHFACE_EDIT_GROUP~16', 'The edit-mode slot: frame images, every option with its preview, and the name tag above it.'], ['colW = 104', 'index.js:@const colW = 104', 'Column width. About 5 characters fit at size 24, so 12/12 still fits.'], ['barY + 22', 'index.js:@const valY = barY + 22', 'Values sit 22 px under the battery bar.'], ['"editable": 1', 'app.json:@"editable"', 'Turns on edit mode for the target.'], ['permissions', 'app.json:@"permissions"~10', 'Every option\'s permission: the wearer can pick any of them.']],
     note: 'Only the three picked stats create a sensor, so the other options cost nothing. The edit images live in assets/&lt;target&gt;/edit/ and come from npm run edit-assets, which renders each preview from the harness, so re-run it after adding or reformatting a stat. Tests pick slots with run({ slots: [\'KM\', , \'WEEK\'] }) and run({ edit: false }) for firmware without edit mode.',
     snips: ['slots', 'stats', 'slot', 'passive', 'destroy', 'harnessEdit', 'harnessPerm', 'harnessFakes'] },
   ampm: { name: 'AM / PM', region: true, where: 'build() · drawTime()',
     sum: 'Shown under everything only when the watch is set to 12-hour; in 24-hour mode the label is empty. Reading the setting needs getHourFormat() from API 2.1, so older firmware stays on 24-hour.',
-    knobs: [['top + 8 * p + 78', 'index.js:@this.ampm = label(', 'Vertical position.'], ['16', 'index.js:@this.ampm = label(', 'Font size.'], ['getHourFormat()', 'index.js:@const h12 = ', '12/24 h detection.'], ['raw < 12', 'index.js:@this.ampm.setProperty', 'AM / PM choice.']],
+    knobs: [['H - 44', 'index.js:@this.ampm = dotText(', 'Vertical centre: near the bottom edge, clear of the rim and its red second dot.'], ['getHourFormat()', 'index.js:@const h12 = ', '12/24 h detection.'], ['raw < 12', 'index.js:@this.ampm.show(', 'AM / PM choice.']],
     snips: ['buildAmpm', 'drawTime'] },
   aod: { name: 'Always-on (AOD)', where: 'onInit() · build()',
     sum: 'The scene is read once in onInit(). In AOD the face skips buildLive(): no rim, no red dot, no bar, no stats, no one-second timer. Unlit dots get alpha 0 and the digits turn grey, so only the time and date draw.',

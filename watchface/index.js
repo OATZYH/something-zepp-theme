@@ -3,7 +3,7 @@ import { getScene, SCENE_AOD } from '@zos/app'
 import { getDeviceInfo, SCREEN_SHAPE_ROUND } from '@zos/device'
 import { Time, Battery, Step, HeartRate, Stand, Pai, Calorie, Distance, BloodOxygen, Stress, Weather, TIME_HOUR_FORMAT_12 } from '@zos/sensor'
 import { palette as C, fonts, LOW_BATTERY } from './theme'
-import { COLS, ROWS, lit } from './dotfont'
+import { COLS, ROWS, lit, SMALL_COLS, SMALL_ROWS, GLYPH_SETS, glyphSrc, valueSet } from './dotfont'
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
@@ -27,7 +27,7 @@ const SLOTS = [
 const onChange = { watch: (s, cb) => s.onChange(cb), unwatch: (s, cb) => s.offChange(cb) }
 const dash = (v) => (v > 0 ? String(v) : '--')
 // edit: the system edit_type for the option, or a custom type number (≥ 100000) with its own title
-// values must stay within ~5 characters to fit the 104 px column at size 24
+// values must stay within 5 characters: 4 fit the 104 px column at pitch 4, a 5th drops it to pitch 3
 const STATS = {
   // battery %, red at LOW_BATTERY and below; shares the battery bar's sensor
   BAT: {
@@ -35,7 +35,7 @@ const STATS = {
     edit: 'BATTERY',
     sensor: (face) => face.battery,
     text: (s) => `${s.getCurrent()}%`,
-    color: (s) => (s.getCurrent() <= LOW_BATTERY ? C.red : C.fg),
+    alarm: (s) => s.getCurrent() <= LOW_BATTERY, // drawn red
   },
   // steps today, e.g. 8412
   STEPS: { label: 'STEPS', edit: 'STEP', sensor: () => new Step(), text: (s) => String(s.getCurrent()), ...onChange },
@@ -183,6 +183,36 @@ function setDot(w, patch) {
 // sit on top of it (and the AM/PM would sit under the slot's name tag)
 const notInEdit = () => (ui ? { show_level: ui.show_level.ONLY_NORMAL | ui.show_level.ONAL_AOD } : {})
 
+// A line of small dot text: n IMG widgets, one per character, centred on (cx, cy). show(str, set) lays the string
+// out in a GLYPH_SETS set; unused positions show a blank glyph. Like setDot, every update re-sends all options.
+function dotText(cx, cy, n, set, more) {
+  const t = { set, text: '' }
+  t.imgs = Array.from({ length: n }, () => {
+    const opts = Object.assign({ x: 0, y: 0, w: 1, h: 1, src: glyphSrc(set, ' ') }, more)
+    const w = createWidget(widget.IMG, opts)
+    w.opts = opts
+    return w
+  })
+  t.show = (str, s = set) => {
+    const p = GLYPH_SETS[s].pitch
+    const adv = (SMALL_COLS + 1) * p // a glyph plus a one-dot gap
+    const x0 = Math.round(cx - (str.length * adv - p) / 2)
+    t.imgs.forEach((w, i) => {
+      w.opts = Object.assign({}, w.opts, {
+        x: x0 + i * adv,
+        y: Math.round(cy - (SMALL_ROWS * p) / 2),
+        w: SMALL_COLS * p,
+        h: SMALL_ROWS * p,
+        src: glyphSrc(s, str[i] || ' '),
+      })
+      w.setProperty(prop.MORE, w.opts)
+    })
+    t.set = s
+    t.text = str
+  }
+  return t
+}
+
 function label(x, y, w, h, size, color, text, more) {
   return createWidget(widget.TEXT, {
     x, y, w, h,
@@ -215,8 +245,8 @@ WatchFace({
     const top = cy - 4 * p // first dot row; the block sits a pitch above centre
     this.dot = { on: Math.round(p * 0.42), off: Math.round(p * 0.2) }
 
-    // ---- date: SAT · 29 NOV ----
-    this.date = label(0, top - p - 40, W, 28, 18, this.aod ? C.mute : C.grey, '')
+    // ---- date: SAT 29 NOV in small dots ----
+    this.date = dotText(cx, top - p - 26, 10, this.aod ? 'm4' : 'g4')
 
     // ---- clock: 4 digits × 5×7 dots, plus a two-dot colon ----
     this.cells = DIGIT_COL.map((col0) => {
@@ -246,8 +276,9 @@ WatchFace({
       })
     }
 
-    // ---- AM / PM: under everything, only when the watch is set to 12 h ----
-    this.ampm = label(0, top + 8 * p + 78, W, 24, 16, this.aod ? C.mute : C.grey, '', notInEdit())
+    // ---- AM / PM: at the bottom of the screen, only when the watch is set to 12 h ----
+    // centre 44 px up from the bottom edge: the glyphs end ~16 px above the rim, so the red second dot passes clear
+    this.ampm = dotText(cx, H - 44, 2, this.aod ? 'm4' : 'g4', notInEdit())
 
     if (!this.aod) this.buildLive(W, H, round, cx, top, p)
 
@@ -298,7 +329,7 @@ WatchFace({
     this.onBattery = () => this.drawBattery()
     this.battery.onChange(this.onBattery)
     const colW = 104
-    const valY = barY + 14
+    const valY = barY + 22 // a little air under the battery bar
     this.slots = SLOTS.map((slot) => this.buildSlot(slot, cx + slot.dx - colW / 2, valY, colW))
     this.onBattery()
   },
@@ -330,12 +361,12 @@ WatchFace({
     }
     const stat = STATS[key]
     const s = { key, stat, sensor: stat.sensor(this) }
-    s.text = label(x, y, w, 34, 24, C.fg, '--', notInEdit())
-    s.label = label(x, y + 34, w, 20, 12, C.grey, stat.label, notInEdit())
+    s.box = { x, w }
+    s.text = dotText(x + w / 2, y + 15, 5, 'f4', notInEdit())
+    s.label = label(x, y + 32, w, 20, 13, C.grey, stat.label, notInEdit())
     s.draw = () => {
       const v = stat.text(s.sensor)
-      if (stat.color) s.text.setProperty(prop.MORE, { text: v, color: stat.color(s.sensor) })
-      else s.text.setProperty(prop.TEXT, v)
+      s.text.show(v, valueSet(v, stat.alarm && stat.alarm(s.sensor)))
     }
     if (stat.watch) stat.watch(s.sensor, s.draw)
     s.draw()
@@ -373,9 +404,9 @@ WatchFace({
         })
       })
     })
-    this.ampm.setProperty(prop.TEXT, h12 ? (t.getHours() < 12 ? 'AM' : 'PM') : '')
+    this.ampm.show(h12 ? (t.getHours() < 12 ? 'AM' : 'PM') : '')
     const dd = String(t.getDate()).padStart(2, '0')
-    this.date.setProperty(prop.TEXT, `${DAYS[t.getDay() - 1]} · ${dd} ${MONTHS[t.getMonth() - 1]}`)
+    this.date.show(`${DAYS[t.getDay() - 1]} ${dd} ${MONTHS[t.getMonth() - 1]}`)
     this.drawPassive()
   },
 

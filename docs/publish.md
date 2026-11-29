@@ -13,7 +13,7 @@ Something เป็นหน้าปัดที่สร้างด้วย 
 
 ## ขั้นที่ 1: appId
 
-ตอนนี้ `app.json` มี `"appId": 29673` อยู่แล้ว ให้เช็กว่า appId นี้อยู่ในรายการ Watchface ของบัญชีเราใน Console
+ตอนนี้ `app.json` ใช้ `"appId": 1138884` ซึ่งเป็น appId ที่สร้างไว้ใน Console แล้ว ถ้าย้ายไปใช้บัญชีอื่น ให้เช็กว่า appId นี้อยู่ในรายการ Watchface ของบัญชีนั้น
 
 - **ถ้ามีอยู่แล้ว**: ใช้ appId เดิมได้เลย
 - **ถ้าไม่มี** (เช่น เป็นเลขที่ได้จากตอนสร้างโปรเจกต์ หรือมาจากบัญชีอื่น): สร้างหน้าปัดใหม่ใน Console คัดลอก appId ที่ได้ แล้วแก้ `app.appId` ใน `app.json`
@@ -36,7 +36,7 @@ Something เป็นหน้าปัดที่สร้างด้วย 
    zeus build
    ```
 
-   prompt จะถาม `Which targets would you like to build?` โดยเลือกทั้งสองรุ่นไว้แล้ว ให้กด Enter ได้เลย ไฟล์ที่ได้อยู่ใน `dist/` ชื่อประมาณ `29673-Something-1.0.0-<timestamp>.zab` รุ่นอุปกรณ์ที่รองรับมาจาก `targets` ใน `app.json`
+   prompt จะถาม `Which targets would you like to build?` โดยเลือกทั้งสองรุ่นไว้แล้ว ให้กด Enter ได้เลย ไฟล์ที่ได้อยู่ใน `dist/` ชื่อประมาณ `1138884-Something-1.0.0-<timestamp>.zab` รุ่นอุปกรณ์ที่รองรับมาจาก `targets` ใน `app.json`
 
    > [!NOTE]
    > ตอน build จะมีข้อความแจ้งว่าแพ็กเกจรวม intermediate products ไว้ และ Zepp อาจนำไป repackage ให้อุปกรณ์อื่นที่ใช้ CPU และความละเอียดจอเดียวกัน ถ้าไม่ต้องการ ให้รัน `zeus prune --ip` หลัง build แต่จะต้อง build ให้แต่ละรุ่นเอง
@@ -84,7 +84,7 @@ Something เป็นหน้าปัดที่สร้างด้วย 
 | Country | ประเทศที่จะวางขาย (เลือกไทยและประเทศอื่นได้) |
 | AppId | ระบบใส่ให้อัตโนมัติ ต้องตรงกับไฟล์ |
 | Watchface Package | อัปโหลด `.zab` แล้วระบบจะเติมรุ่นอุปกรณ์ที่รองรับให้เอง |
-| Watchface Category | เลือกหมวดที่ใกล้เคียงที่สุด เช่น Digital / Minimalist / Simple |
+| Watchface Category | **Simplicity** (สำรอง: Sense of Technology) |
 | Language | กรอกทีละภาษา: ชื่อ รายละเอียด ภาพพรีวิว (ใช้ข้อความด้านล่างได้) |
 | Work statement | ยืนยันว่าเป็นผลงานของเราเอง (ดูหัวข้อ [ลิขสิทธิ์](#ลิขสิทธิ์และ-work-statement)) |
 
@@ -156,7 +156,7 @@ Something เป็นหน้าปัดที่สร้างด้วย 
 ## เช็กลิสต์ก่อนส่ง
 
 - [ ] `npm test` ผ่านครบ
-- [ ] appId ใน `app.json` (ตอนนี้คือ 29673) ตรงกับ Watchface ใน Console
+- [ ] appId ใน `app.json` (ตอนนี้คือ 1138884) ตรงกับ Watchface ใน Console
 - [ ] `version.code` มากกว่าเวอร์ชันที่เคยส่งไป
 - [ ] ชื่อไม่ซ้ำกับผลงานอื่นของเรา
 - [ ] ภาพพรีวิว 360×360 พื้นโปร่งใส อย่างน้อย 3 รูป ถ่ายจาก Simulator หรือนาฬิกาจริง

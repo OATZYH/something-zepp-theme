@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { run, TARGETS, SHOW_LEVEL } from './harness.mjs'
-import { COLS, ROWS, lit } from '../watchface/dotfont.js'
+import { COLS, ROWS, lit, GLYPH_SETS, glyphSrc } from '../watchface/dotfont.js'
 import { palette as C, LOW_BATTERY } from '../watchface/theme.js'
 import { existsSync, readdirSync } from 'node:fs'
 
@@ -46,16 +46,45 @@ test('12 h: 17:11 shows 05:11 with PM under the face; 24 h shows no AM/PM', () =
   assert.equal(run({ now: { h: 17, h12: false } }).face.ampm.text, '')
 })
 
-test('AM/PM sits below the complications', () => {
+test('AM/PM sits at the bottom: below the bar, clear of the rim the second dot runs on', () => {
   for (const target of Object.keys(TARGETS)) {
     const { face } = run({ target, now: { h12: true } })
-    assert.ok(face.ampm.y > face.slots[2].text.y + 50, target)
+    const [l, r] = face.ampm.imgs
+    const box = { x0: l.x, x1: r.x + r.w, y0: l.y, y1: l.y + l.h }
+    assert.ok(box.y0 > face.slots[2].label.y + face.slots[2].label.h + 20, `${target}: AM/PM crowds the bottom bar`)
+    // nearest rim point to the AM/PM glyphs, minus the second dot's radius (5)
+    const gap = Math.min(...face.rim.map(([x, y]) => Math.hypot(Math.max(box.x0 - x, 0, x - box.x1), Math.max(box.y0 - y, 0, y - box.y1)))) - 5
+    assert.ok(gap >= 10, `${target}: AM/PM is ${gap.toFixed(1)} px from the second dot`)
   }
 })
 
-test('date label reads DAY · DD MON', () => {
+test('the bottom bar sits clear of the battery bar', () => {
+  for (const target of Object.keys(TARGETS)) {
+    const { face } = run({ target })
+    const barBottom = face.bar[0].center_y + face.bar[0].radius
+    const valueTop = Math.min(...face.slots.flatMap((s) => s.text.imgs.map((w) => w.y)))
+    assert.ok(valueTop - barBottom >= 16, `${target}: ${valueTop - barBottom} px between bar and values`)
+  }
+})
+
+test('date reads DAY DD MON in small dots', () => {
   const { face } = run({ now: { date: 3, day: 1, month: 2 } })
-  assert.equal(face.date.text, 'MON · 03 FEB')
+  assert.equal(face.date.text, 'MON 03 FEB')
+  assert.deepEqual(face.date.imgs.map((w) => w.src), [...'MON 03 FEB'].map((ch) => glyphSrc('g4', ch)))
+})
+
+// every character the dot text can show has an image, for every target
+test('every glyph image exists for every target', () => {
+  for (const target of readdirSync('assets'))
+    for (const [set, { chars }] of Object.entries(GLYPH_SETS))
+      for (const ch of chars) assert.ok(existsSync(`assets/${target}/${glyphSrc(set, ch)}`), `${target} ${set} '${ch}'`)
+})
+
+test('dot text: a character the set lacks shows as a space; glyphs sit one dot apart', () => {
+  assert.equal(glyphSrc('f4', 'Q'), glyphSrc('f4', ' '))
+  const { face } = run({ sensors: { steps: 8412 } })
+  const [a, b] = face.slots[1].text.imgs
+  assert.equal(b.x - a.x, 6 * GLYPH_SETS.f4.pitch)
 })
 
 test('red second dot sits on the rim point for the current second', () => {
@@ -90,12 +119,12 @@ test('battery: 84% lights 17 of 20 dots in white', () => {
   const { face } = run({ sensors: { battery: 84 } })
   assert.equal(face.bar.filter((w) => w.color === C.fg).length, 17)
   assert.equal(face.slots[0].text.text, '84%')
-  assert.equal(face.slots[0].text.color, C.fg)
+  assert.equal(face.slots[0].text.set, 'f4')
 })
 
 test(`battery: ${LOW_BATTERY}% and below turns red`, () => {
   const { face } = run({ sensors: { battery: LOW_BATTERY } })
-  assert.equal(face.slots[0].text.color, C.red)
+  assert.equal(face.slots[0].text.set, 'r4')
   assert.ok(face.bar.some((w) => w.color === C.red))
 })
 
@@ -133,9 +162,9 @@ test('one edit group per slot, each offering every stat with a distinct type', (
 
 test('in edit mode only the preview images show: slot text and AM/PM are hidden', () => {
   const { face } = run({ now: { h12: true } })
-  for (const w of [face.ampm, ...face.slots.flatMap((s) => [s.text, s.label])])
-    assert.equal(w.show_level & SHOW_LEVEL.ONLY_EDIT, 0, `${w.text} shows in edit mode`)
-  assert.equal(face.slots[0].text.show_level & SHOW_LEVEL.ONLY_NORMAL, SHOW_LEVEL.ONLY_NORMAL)
+  for (const w of [...face.ampm.imgs, ...face.slots.flatMap((s) => [...s.text.imgs, s.label])])
+    assert.equal(w.show_level & SHOW_LEVEL.ONLY_EDIT, 0, `${w.src || w.text} shows in edit mode`)
+  assert.equal(face.slots[0].text.imgs[0].show_level & SHOW_LEVEL.ONLY_NORMAL, SHOW_LEVEL.ONLY_NORMAL)
 })
 
 for (const target of Object.keys(TARGETS))
@@ -158,7 +187,7 @@ test('every edit-mode image exists for every target', () => {
 test('battery and steps can go in any slot; the same stat can show twice', () => {
   const { face } = run({ slots: ['STAND', 'BAT', 'BAT'], sensors: { battery: 12, stand: 7, standGoal: 12 } })
   assert.deepEqual(texts(face), ['7/12', '12%', '12%'])
-  assert.equal(face.slots[1].text.color, C.red)
+  assert.equal(face.slots[1].text.set, 'r4')
   assert.deepEqual(texts(run({ slots: ['STEPS', 'PAI', 'STEPS'] }).face), ['8412', '86', '8412'])
 })
 
@@ -200,11 +229,12 @@ for (const [stat, sensors, want] of STAT_CASES) {
   test(`${stat}: ${JSON.stringify(sensors)} → ${want}, and it fits the column`, () => {
     for (const target of Object.keys(TARGETS)) {
       const { face } = run({ target, slots: [stat, stat, stat], sensors })
-      for (const { text } of face.slots) {
+      for (const { text, box } of face.slots) {
         assert.equal(text.text, want)
-        // Space Mono advance ≈ 0.6 em, plus char_space per glyph
-        const width = want.length * (text.text_size * 0.6 + text.char_space)
-        assert.ok(width <= text.w, `${target}: ${width}px in a ${text.w}px column`)
+        assert.equal(text.set.slice(1), want.length > 4 ? '3' : '4', 'pitch')
+        const shown = text.imgs.slice(0, want.length)
+        const [x0, x1] = [shown[0].x, shown.at(-1).x + shown.at(-1).w]
+        assert.ok(x0 >= box.x && x1 <= box.x + box.w, `${target}: ${want} spans ${x0}–${x1}, column ${box.x}–${box.x + box.w}`)
       }
     }
   })
@@ -227,7 +257,10 @@ test('AOD: only grey digits and the date — no red, no rim, no timers', () => {
   const { face, widgets, timers } = run({ aod: true })
   const visible = widgets.filter((w) => w.type === 'CIRCLE' && w.alpha !== 0)
   assert.ok(visible.every((w) => w.color === C.grey), 'a non-grey dot is drawn in AOD')
-  assert.equal(widgets.filter((w) => w.type === 'TEXT' && w.text).length, 1, 'only the date has text')
+  assert.equal(widgets.filter((w) => w.type === 'TEXT' && w.text).length, 0, 'no text widgets')
+  const shown = widgets.filter((w) => w.type === 'IMG' && !w.src.endsWith('/32.png'))
+  assert.ok(shown.every((w) => w.src.startsWith('dot/m4/')), 'AOD dot text is mute, without unlit dots')
+  assert.equal(shown.length, face.date.text.replace(/ /g, '').length, 'only the date shows')
   assert.equal(face.sec, undefined)
   assert.equal(groups(widgets).length, 0, 'no edit groups in AOD')
   assert.equal(timers.length, 0)

@@ -17,6 +17,7 @@
 | `npm run dev:gtr` / `dev:bip` | เปิดหน้าปัดใน Simulator และรีโหลดทุกครั้งที่เซฟ |
 | `zeus preview -t <target>` | สร้าง QR code ให้สแกนติดตั้งบนนาฬิกาจริง |
 | `npm run build:gtr` / `build:bip` | build ไฟล์ `.zab` ลงใน `dist/` |
+| `npm run glyphs` | วาดรูปตัวอักษรจุดเล็ก ใน `assets/<target>/dot/` ใหม่ |
 | `npm run icon` | วาด `icon.png` ของทุก target ใหม่จากหน้าปัดตอน 10:08 (ใช้ภาพนี้ในรายการหน้าปัดบนนาฬิกา) และวาดโลโก้ `docs/logo.png` |
 | `node docs/guide/build.mjs` | สร้างหน้า [`guide/index.html`](guide/index.html) (Watch Face Anatomy) ใหม่หลังแก้โค้ด |
 

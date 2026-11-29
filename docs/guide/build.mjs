@@ -42,9 +42,11 @@ const R = {
   dot: ['index.js', '// CIRCLE ignores a partial', 'w.setProperty(prop.MORE, w.opts)~1'],
   label: ['index.js', 'function label(', '=}'],
   init: ['index.js', 'WatchFace({', 'this.dot = { on'],
-  buildDate: ['index.js', '// ---- date:', 'this.date = label('],
+  buildDate: ['index.js', '// ---- date:', 'this.date = dotText('],
+  dotText: ['index.js', '// A line of small dot text', '=}'],
+  small: ['dotfont.js', '// ---- small dot text', 'export const glyphSrc~1'],
   buildClock: ['index.js', '// ---- clock:', '// ---- AM / PM~-2'],
-  buildAmpm: ['index.js', '// ---- AM / PM', 'this.ampm = label('],
+  buildAmpm: ['index.js', '// ---- AM / PM', 'this.ampm = dotText('],
   buildTail: ['index.js', 'if (!this.aod) this.buildLive', '=  },'],
   rimLive: ['index.js', '// everything that only lives', 'this.secTimer = setInterval'],
   bar: ['index.js', '// ---- battery: dotted', '=    )'],
@@ -73,6 +75,12 @@ for (const [k, [short, a, b]] of Object.entries(R)) {
 const glyphs = {}
 for (const m of files['watchface/dotfont.js'].join('\n').matchAll(/(\d): \[([^\]]+)\]/g))
   glyphs[m[1]] = m[2].split(',').map((s) => s.trim().replace(/'/g, ''))
+// the small dot font and glyph sets, read by importing dotfont.js itself
+const dotfont = await import(`${repo}watchface/dotfont.js`)
+const small = {}
+for (const ch of new Set(Object.values(dotfont.GLYPH_SETS).flatMap((g) => [...g.chars])))
+  small[ch] = Array.from({ length: dotfont.SMALL_ROWS }, (_, r) => Array.from({ length: dotfont.SMALL_COLS }, (_, c) => (dotfont.smallLit(ch, r, c) ? '#' : '.')).join(''))
+const sets = Object.fromEntries(Object.entries(dotfont.GLYPH_SETS).map(([k, g]) => [k, { pitch: g.pitch, color: g.color }]))
 const palette = {}
 for (const m of files['watchface/theme.js'].join('\n').matchAll(/(\w+): 0x([0-9a-fA-F]{6}),\s*\/\/ (.*)/g))
   palette[m[1]] = { hex: '#' + m[2].toUpperCase(), note: m[3] }
@@ -87,7 +95,7 @@ const json = (o) => JSON.stringify(o).replace(/<\//g, '<\\/')
 let html = readFileSync(`${here}page.tpl.html`, 'utf8')
 html = html.replace(/'([\w.]+):@([^']+)'/g, (_, f, spec) => `'${loc(f, spec)}'`)
 html = html.replace(/\{\{([\w.]+):@([^}]+)\}\}/g, (_, f, spec) => loc(f, spec))
-html = html.replace('/*__DATA__*/', `const SNIP = ${json(snippets)};\nconst GLYPHS0 = ${json(glyphs)};\nconst PAL0 = ${json(palette)};`)
+html = html.replace('/*__DATA__*/', `const SNIP = ${json(snippets)};\nconst GLYPHS0 = ${json(glyphs)};\nconst PAL0 = ${json(palette)};\nconst SMALL0 = ${json(small)};\nconst SETS0 = ${json(sets)};`)
 
 // template = <title>/<link>/<style> head part, then the body starting at the wrapper div
 const cut = html.indexOf('<div class="wrap">')
