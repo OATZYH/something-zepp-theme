@@ -1,0 +1,16 @@
+{
+  "name": "something-watchface",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Something — a Zepp OS dot-matrix watch face: black, white dots, one red",
+  "scripts": {
+    "test": "node --test scripts/test.mjs",
+    "preview": "node scripts/preview.mjs",
+    "icon": "node scripts/make-icon.mjs",
+    "dev:gtr": "zeus dev -t 416x416-amazfit-gtr-mini",
+    "dev:bip": "zeus dev -t 390x450-amazfit-bip-6",
+    "build:gtr": "zeus build -t 416x416-amazfit-gtr-mini",
+    "build:bip": "zeus build -t 390x450-amazfit-bip-6"
+  },
+  "type": "module"
+}

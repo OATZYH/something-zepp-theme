@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Something Watch Face Anatomy</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Space+Grotesk:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: sticky live watch on the left, component inspector on the right; dev loop + recipes below.
+   Single dark theme on purpose: it is the face's own world (black, white dots, one red). */
+:root {
+  color-scheme: dark;
+  --bg: #070707;        /* page */
+  --panel: #0f0f0f;     /* raised surfaces */
+  --line: #232323;      /* hairlines, unlit dots */
+  --mute: #4a4a4a;      /* inactive */
+  --dim: #8c8c8c;       /* labels */
+  --fg: #f2f2f2;        /* text */
+  --red: #d71921;       /* the one live thing: selection, numbers you can change */
+  --code: #0b0b0b;
+  --display: "Doto", "Space Mono", ui-monospace, monospace;
+  --body: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --mono: "Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--body); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 36px 80px; }
+a { color: var(--fg) }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 2px }
+code, pre, .mono { font-family: var(--mono) }
+
+header.top { display: grid; gap: 10px; margin-bottom: 28px }
+.eyebrow { font: 12px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dim) }
+h1 { font: 900 clamp(40px, 7vw, 76px)/.95 var(--display); margin: 0; letter-spacing: .02em; text-wrap: balance }
+h1 .r { color: var(--red) }
+.lede { color: #bdbdbd; max-width: 64ch; margin: 0 }
+h2 { font: 600 24px/1.2 var(--body); margin: 0; text-wrap: balance }
+h3 { font: 600 16px/1.3 var(--body); margin: 0 }
+
+.explorer { display: grid; grid-template-columns: minmax(280px, 400px) minmax(0, 1fr); gap: 32px; align-items: start }
+@media (max-width: 860px) { .explorer { grid-template-columns: minmax(0, 1fr) } .stage { position: static !important } }
+
+/* --- stage --- */
+.stage { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); display: grid; gap: 16px }
+.watch-frame { width: min(100%, 360px); margin: 0 auto; padding: 14px; background: linear-gradient(145deg, #1d1d1d, #0c0c0c); border: 1px solid #2c2c2c; box-shadow: 0 30px 60px -30px #000, inset 0 1px 0 #333; }
+.watch-frame.round { border-radius: 50% }
+.watch-frame.rect { border-radius: 26% / 23% }
+#watch svg { display: block; width: 100%; height: auto; }
+#watch .comp { transition: opacity .25s }
+#watch.has-sel .comp:not(.on) { opacity: .16 }
+#watch .hit { cursor: pointer }
+#watch .hit rect { fill: transparent; stroke: transparent; stroke-width: 1.5; stroke-dasharray: 4 4; rx: 6 }
+#watch .hit:hover rect { stroke: #6a6a6a }
+#watch .hit.on rect { stroke: var(--red) }
+#watch .hit path { fill: none; stroke: transparent; stroke-width: 22; pointer-events: stroke }
+#watch .hit:hover path { stroke: rgba(255,255,255,.05) }
+.hint { text-align: center; color: var(--dim); font: 12px/1.4 var(--mono); margin: 0 }
+
+.controls { display: grid; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px }
+.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center }
+.row > label, .k { font: 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); min-width: 62px }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden }
+.seg button { background: none; border: 0; color: var(--dim); font: 12px/1 var(--mono); padding: 7px 12px; cursor: pointer }
+.seg button[aria-pressed="true"] { background: var(--fg); color: #000 }
+input[type="range"] { accent-color: var(--red); flex: 1; min-width: 100px }
+input[type="time"], input[type="number"], select { background: #000; color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: 13px var(--mono); width: 92px }
+.val { font: 13px var(--mono); min-width: 40px; text-align: right; font-variant-numeric: tabular-nums }
+.check { display: inline-flex; gap: 6px; align-items: center; font: 12px var(--mono); color: var(--dim); cursor: pointer }
+.check input { accent-color: var(--red) }
+
+/* --- inspector --- */
+.inspector { min-width: 0; display: grid; gap: 18px }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px }
+.tabs button { background: none; border: 1px solid var(--line); color: var(--dim); border-radius: 999px; padding: 6px 12px; font: 12px/1 var(--mono); cursor: pointer; display: inline-flex; gap: 7px; align-items: center }
+.tabs button .d { width: 6px; height: 6px; border-radius: 50%; background: var(--mute) }
+.tabs button.region .d { background: var(--fg) }
+.tabs button[aria-selected="true"] { color: var(--fg); border-color: var(--fg) }
+.tabs button[aria-selected="true"] .d { background: var(--red) }
+.tabs .sep { width: 1px; background: var(--line); margin: 0 4px }
+.panel { display: grid; gap: 20px; min-width: 0 }
+.panel .head { display: grid; gap: 8px }
+.panel .where { font: 12px var(--mono); color: var(--dim) }
+.panel p { margin: 0; max-width: 70ch; color: #cfcfcf }
+.note { border-left: 2px solid var(--mute); padding: 4px 0 4px 14px; color: #b5b5b5; font-size: 14px }
+
+table.knobs { width: 100%; border-collapse: collapse; font-size: 14px }
+.tablewrap { overflow-x: auto }
+table.knobs th { text-align: left; font: 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); padding: 0 12px 10px 0; border-bottom: 1px solid var(--line) }
+table.knobs td { padding: 10px 12px 10px 0; border-bottom: 1px solid #161616; vertical-align: top }
+table.knobs td:first-child { font: 13px var(--mono); color: var(--fg); white-space: nowrap }
+table.knobs td.loc { white-space: nowrap }
+.loc a, .loc span { font: 12px var(--mono); color: var(--red); text-decoration: none; border-bottom: 1px dotted var(--red) }
+.loc span { color: var(--dim); border: 0 }
+
+.snip { background: var(--code); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; min-width: 0 }
+.snip .bar { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font: 12px var(--mono); color: var(--dim) }
+.snip .bar b { color: var(--fg); font-weight: 400 }
+.snip pre { margin: 0; overflow-x: auto; padding: 10px 0; font-size: 12.5px; line-height: 1.6 }
+.ln { display: block; padding-right: 16px; white-space: pre }
+.ln i { display: inline-block; width: 3.6em; padding-right: 1em; text-align: right; color: #3d3d3d; font-style: normal; user-select: none; border-left: 2px solid transparent }
+.ln.knob i { color: var(--red); border-left-color: var(--red) }
+.ln.flash { background: rgba(215,25,33,.18); transition: background .2s }
+.t-c { color: #5c5c5c; font-style: italic } .t-s { color: #d9d9d9 } .t-n { color: #ff4d55 } .t-k { color: #8c8c8c } .t-f { color: #fff } .t-p { color: #b0b0b0 }
+
+/* glyph editor */
+.glyph { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px }
+.gdigits { display: grid; grid-template-columns: repeat(5, 34px); gap: 6px }
+.gdigits button { background: #000; border: 1px solid var(--line); color: var(--dim); font: 14px var(--mono); height: 34px; border-radius: 6px; cursor: pointer }
+.gdigits button[aria-pressed="true"] { border-color: var(--red); color: var(--fg) }
+.ggrid { display: grid; grid-template-columns: repeat(5, 28px); gap: 4px; background: #000; padding: 12px; border-radius: 8px }
+.ggrid button { width: 28px; height: 28px; border: 0; background: none; padding: 0; cursor: pointer; display: grid; place-items: center }
+.ggrid button::after { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #1a1a1a; transition: all .12s }
+.ggrid button[aria-pressed="true"]::after { width: 20px; height: 20px; background: var(--fg) }
+.gout { flex: 1; min-width: 220px; display: grid; gap: 10px }
+.gout pre, .palout pre { margin: 0; background: #000; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font-size: 12.5px; overflow-x: auto }
+.btn { background: none; border: 1px solid var(--line); color: var(--fg); border-radius: 6px; padding: 6px 12px; font: 12px var(--mono); cursor: pointer }
+.btn:hover { border-color: var(--dim) }
+.btns { display: flex; gap: 8px; flex-wrap: wrap }
+
+/* palette editor */
+.pal { display: grid; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px }
+.pal .p { display: grid; grid-template-columns: 34px 70px 80px minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px 8px }
+.pal input[type="color"] { width: 30px; height: 30px; border: 1px solid #333; border-radius: 50%; padding: 0; background: none; cursor: pointer }
+.pal input[type="color"]::-webkit-color-swatch-wrapper { padding: 0 } .pal input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 50% }
+.pal .n { font: 13px var(--mono) } .pal .h { font: 12px var(--mono); color: var(--dim) } .pal .w { font-size: 13px; color: #a8a8a8 }
+.palout { display: grid; gap: 8px }
+
+/* lifecycle flow */
+.flow { display: grid; gap: 0; }
+.step { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 14px }
+.step .rail { display: flex; flex-direction: column; align-items: center }
+.step .rail b { width: 12px; height: 12px; border-radius: 50%; background: var(--fg); margin-top: 5px }
+.step.live .rail b { background: var(--red) }
+.step.skip .rail b { background: none; border: 2px solid var(--mute) }
+.step .rail s { flex: 1; width: 1px; background: var(--line); margin-top: 4px }
+.step .body { padding-bottom: 18px }
+.step code { font-size: 13px; color: var(--fg) }
+.step p { font-size: 14px; color: #a8a8a8 }
+
+/* below the fold */
+section.more { margin-top: 72px; display: grid; gap: 22px }
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px }
+@media (max-width: 860px) { .cols3 { grid-template-columns: minmax(0, 1fr) } }
+.lvl { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 12px; align-content: start; min-width: 0 }
+.lvl .tag { font: 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim) }
+.lvl p, .recipe p { margin: 0; font-size: 14px; color: #b5b5b5 }
+.sh { margin: 0; background: #000; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font: 12.5px/1.7 var(--mono); overflow-x: auto; color: var(--fg) }
+.sh .c { color: #5c5c5c }
+.recipes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+@media (max-width: 860px) { .recipes { grid-template-columns: minmax(0, 1fr) } }
+.recipe { border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 12px; align-content: start; min-width: 0 }
+.diff { margin: 0; background: #000; border-radius: 6px; padding: 10px 0; font: 12.5px/1.7 var(--mono); overflow-x: auto }
+.diff span { display: block; padding: 0 12px; white-space: pre }
+.diff .f { color: var(--dim) } .diff .m { color: #8a8a8a; background: rgba(255,255,255,.03) } .diff .p { color: var(--fg); background: rgba(215,25,33,.16) }
+.reduce * { transition: none !important }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">Zepp OS watchface · GTR Mini 416×416 · Bip 6 390×450</div>
+    <h1>Something<span class="r">.</span>anatomy</h1>
+    <p class="lede">Every part of the face, the code that draws it, and the numbers you change to make it yours. Click a part of the watch, or pick it from the list. The preview runs the same layout maths as <code>watchface/index.js</code>.</p>
+  </header>
+
+  <div class="explorer">
+    <div class="stage">
+      <div class="watch-frame round" id="frame"><div id="watch" role="img" aria-label="Live preview of the Something watch face"></div></div>
+      <p class="hint">click a region to inspect it</p>
+      <div class="controls">
+        <div class="row"><span class="k">Device</span><div class="seg" id="c-dev"><button data-v="gtr" aria-pressed="true">GTR Mini</button><button data-v="bip" aria-pressed="false">Bip 6</button></div></div>
+        <div class="row"><span class="k">Scene</span><div class="seg" id="c-aod"><button data-v="0" aria-pressed="true">Awake</button><button data-v="1" aria-pressed="false">AOD</button></div></div>
+        <div class="row"><span class="k">Time</span><div class="seg" id="c-live"><button data-v="1" aria-pressed="true">Live</button><button data-v="0" aria-pressed="false">Fixed</button></div><input type="time" id="c-time" value="11:56" aria-label="Fixed time"><label class="check"><input type="checkbox" id="c-h12" checked> 12 h</label></div>
+        <div class="row"><label for="c-bat">Battery</label><input type="range" id="c-bat" min="0" max="100" value="88"><span class="val" id="v-bat">88%</span></div>
+        <div class="row"><label for="c-steps">Steps</label><input type="number" id="c-steps" value="300" min="0"></div>
+        <div class="row"><span class="k">3rd stat</span><select id="c-third" aria-label="Third stat"><option value="STAND">STAND</option><option value="BPM">BPM</option><option value="PAI">PAI</option><option value="KCAL">KCAL</option><option value="KM">KM</option><option value="SPO2">SPO2</option><option value="STRESS">STRESS</option><option value="HILO">HILO</option><option value="WEEK">WEEK</option></select></div>
+        <div class="row"><label for="c-stand">Stand</label><input type="number" id="c-stand" value="7" min="0" max="24" aria-label="Hours stood"><span class="val">/ 12</span><label for="c-bpm">BPM</label><input type="number" id="c-bpm" value="75" min="0"></div>
+      </div>
+    </div>
+
+    <div class="inspector">
+      <div class="tabs" role="tablist" id="tabs"></div>
+      <div class="panel" id="panel" role="tabpanel"></div>
+    </div>
+  </div>
+
+  <section class="more" id="devloop">
+    <div class="head" style="display:grid;gap:8px"><div class="eyebrow">Hands-on</div><h2>The dev loop</h2><p class="lede">Three levels, cheapest first. Run the offline one on every change; go to the simulator and the watch for what Node can't show you.</p></div>
+    <div class="cols3">
+      <div class="lvl"><span class="tag">1 · Offline, Node 18+</span><h3>Harness + preview</h3>
+<pre class="sh">npm test
+npm run preview
+npm run preview -- 09:05 15</pre>
+        <p><code>scripts/harness.mjs</code> runs the face with fake <code>@zos</code> modules and records every widget. Preview writes <code>preview/&lt;watch&gt;/{normal,aod}.svg</code> (+ PNG on macOS). The last line renders 09:05 at 15 % to check the red low-battery state.</p>
+        <p>Using a new <code>@zos</code> API in <code>index.js</code>? Add it to the fakes in <code>harness.mjs</code> first, or the tests throw.</p></div>
+      <div class="lvl"><span class="tag">2 · Zepp OS Simulator</span><h3>Hot reload</h3>
+<pre class="sh">zeus login          <span class="c"># once</span>
+npm run dev:gtr     <span class="c"># or dev:bip</span></pre>
+        <p>Press Enter twice for <code>127.0.0.1:7650</code>. It rebuilds and reloads on every save; <code>console.log</code> lands in that terminal. Check fonts, AOD, sensor values from the data panel, and the 12/24 h setting.</p></div>
+      <div class="lvl"><span class="tag">3 · Real watch</span><h3>QR install</h3>
+<pre class="sh">zeus preview -t 416x416-amazfit-gtr-mini
+zeus bridge   <span class="c"># connect → screenshot</span></pre>
+        <p>Turn on Developer Mode in the Zepp app (Profile → Settings → About, tap the logo 7×), then scan the QR. Check wake-from-sleep redraw, AOD timing and a day of battery.</p></div>
+    </div>
+    <pre class="sh"><span class="c"># ship it: .zab lands in dist/</span>
+npm run build:gtr && npm run build:bip</pre>
+  </section>
+
+  <section class="more" id="recipes">
+    <div class="head" style="display:grid;gap:8px"><div class="eyebrow">Hands-on</div><h2>Recipes</h2><p class="lede">Small, real changes. Each one is a diff against the current code; run <code>npm test &amp;&amp; npm run preview</code> after.</p></div>
+    <div class="recipes">
+      <div class="recipe"><h3>Make the minutes white</h3><p>Red is meant for the one live thing. If you want only the second dot red, drop the minute colour.</p>
+<pre class="diff"><span class="f">watchface/index.js:305</span><span class="m">-      const on = this.aod ? C.grey : i &lt; 2 ? C.fg : C.accent</span><span class="p">+      const on = this.aod ? C.grey : C.fg</span></pre></div>
+      <div class="recipe"><h3>Warn earlier on low battery</h3><p>One constant drives both the red bar and the red percentage.</p>
+<pre class="diff"><span class="f">watchface/theme.js:22</span><span class="m">-export const LOW_BATTERY = 20</span><span class="p">+export const LOW_BATTERY = 30</span></pre></div>
+      <div class="recipe"><h3>Bigger clock</h3><p>The pitch <code>p</code> sets dot size and spacing, and the date, bar, stats and AM/PM are all placed from it, so they move with it. On the GTR Mini this goes from 13 px to 14 px per dot.</p>
+<pre class="diff"><span class="f">watchface/index.js:178</span><span class="m">-    const p = Math.floor((W * 0.8) / (SPAN + 1)) // dot pitch</span><span class="p">+    const p = Math.floor((W * 0.9) / (SPAN + 1)) // dot pitch</span></pre></div>
+      <div class="recipe"><h3>Add a new third-stat option</h3><p>Fat-burning minutes as an example: one entry in <code>THIRD_STATS</code>, its permission, and a harness fake so offline tests still run. Then set <code>THIRD = 'FAT'</code>.</p>
+<pre class="diff"><span class="f">app.json "permissions"</span><span class="p">+    "data:user.hd.fat_burning"</span>
+<span class="f">watchface/index.js (keep the import on one line: the harness strips import lines one at a time)</span><span class="m">-import { …, Weather, TIME_HOUR_FORMAT_12 } from '@zos/sensor'</span><span class="p">+import { …, Weather, FatBurning, TIME_HOUR_FORMAT_12 } from '@zos/sensor'</span><span class="m">-const THIRD = 'STAND' // 'STAND' | 'BPM' | …</span><span class="p">+const THIRD = 'FAT' // 'STAND' | 'BPM' | … | 'FAT'</span><span class="f">  in THIRD_STATS</span><span class="p">+  // fat-burning minutes today, e.g. 24</span><span class="p">+  FAT: { label: 'FAT', sensor: () => new FatBurning(), text: (s) => String(s.getCurrent()), ...onChange },</span>
+<span class="f">scripts/harness.mjs</span><span class="p">+  FatBurning: 'data:user.hd.fat_burning',     // in PERMISSION</span><span class="p">+    FatBurning: class { constructor() { need('FatBurning') } getCurrent() { return 24 } onChange() {} offChange() {} },</span>
+<span class="f">scripts/test.mjs</span><span class="p">+  ['FAT', {}, '24'],                          // in THIRD_CASES</span></pre></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const SNIP = {"imports":{"file":"watchface/index.js","start":1,"end":6,"code":"import { createWidget, widget, prop, align, text_style } from '@zos/ui'\nimport { getScene, SCENE_AOD } from '@zos/app'\nimport { getDeviceInfo, SCREEN_SHAPE_ROUND } from '@zos/device'\nimport { Time, Battery, Step, HeartRate, Stand, Pai, Calorie, Distance, BloodOxygen, Stress, Weather, TIME_HOUR_FORMAT_12 } from '@zos/sensor'\nimport { palette as C, fonts, LOW_BATTERY } from './theme'\nimport { COLS, ROWS, lit } from './dotfont'"},"consts":{"file":"watchface/index.js","start":8,"end":14,"code":"const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']\nconst MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']\nconst BAR_DOTS = 20\n// matrix column where each of the four digits starts: HH (0, 6) · colon (12) · MM (14, 20)\nconst DIGIT_COL = [0, 6, 14, 20]\nconst COLON_COL = 12\nconst SPAN = 24 // first to last dot column"},"third":{"file":"watchface/index.js","start":16,"end":89,"code":"// ---- third stat column (bottom right): pick one ----\n// Only the chosen option's sensor is created, so the others cost nothing on the watch. app.json lists every\n// option's permission, so swapping is just this line (the watch asks for all of them on install).\nconst THIRD = 'STAND' // 'STAND' | 'BPM' | 'PAI' | 'KCAL' | 'KM' | 'SPO2' | 'STRESS' | 'HILO' | 'WEEK'\n\n// sensors with a change event; options without watch/unwatch are refreshed on the minute redraw instead\nconst onChange = { watch: (s, cb) => s.onChange(cb), unwatch: (s, cb) => s.offChange(cb) }\nconst dash = (v) => (v > 0 ? String(v) : '--')\n// values must stay within ~5 characters to fit the 104 px column at size 24\nconst THIRD_STATS = {\n  // hours stood today out of the goal, e.g. 7/12\n  STAND: {\n    label: 'STAND',\n    sensor: () => new Stand(),\n    text: (s) => (s.getTarget() > 0 ? `${s.getCurrent()}/${s.getTarget()}` : String(s.getCurrent())),\n    ...onChange,\n  },\n  // last heart-rate reading; -- until there is one\n  BPM: {\n    label: 'BPM',\n    sensor: () => new HeartRate(),\n    text: (s) => dash(s.getLast()),\n    watch: (s, cb) => s.onLastChange(cb),\n    unwatch: (s, cb) => s.offLastChange(cb),\n  },\n  // PAI over the last 7 days, e.g. 86 (no change event)\n  PAI: { label: 'PAI', sensor: () => new Pai(), text: (s) => String(Math.round(s.getTotal())) },\n  // calories burned today, e.g. 412\n  KCAL: { label: 'KCAL', sensor: () => new Calorie(), text: (s) => String(s.getCurrent()), ...onChange },\n  // distance today; the sensor reports metres → 3.2, 12.4, 104\n  KM: {\n    label: 'KM',\n    sensor: () => new Distance(),\n    text: (s) => {\n      const km = s.getCurrent() / 1000\n      return km < 100 ? km.toFixed(1) : String(Math.round(km))\n    },\n    ...onChange,\n  },\n  // last blood-oxygen reading, e.g. 98%; -- until there is one\n  SPO2: {\n    label: 'SPO2',\n    sensor: () => new BloodOxygen(),\n    text: (s) => {\n      const v = (s.getCurrent() || {}).value\n      return v > 0 ? `${v}%` : '--'\n    },\n    ...onChange,\n  },\n  // last stress reading, 1–100; -- until there is one\n  STRESS: { label: 'STRESS', sensor: () => new Stress(), text: (s) => dash((s.getCurrent() || {}).value), ...onChange },\n  // today's forecast high/low from the phone, e.g. 24/18; just the high (-12°) when both won't fit; no change event\n  HILO: {\n    label: 'HI/LO',\n    sensor: () => new Weather(),\n    text: (s) => {\n      try {\n        const f = s.getForecastWeather().forecastData\n        if (!f || !f.count) return '--'\n        const { high, low } = f.data[0]\n        const both = `${high}/${low}`\n        return both.length <= 5 ? both : `${high}°`\n      } catch (e) {\n        return '--' // no forecast synced from the phone yet\n      }\n    },\n  },\n  // ISO week number, e.g. W48; no sensor, no permission — reads the face's clock\n  WEEK: {\n    label: 'WEEK',\n    sensor: (time) => time,\n    text: (t) => `W${isoWeek(t.getFullYear(), t.getMonth(), t.getDate())}`,\n  },\n}"},"rim":{"file":"watchface/index.js","start":100,"end":138,"code":"// 60 points evenly spaced along the screen edge, clockwise from 12 o'clock\nfunction rim(W, H, round) {\n  const inset = 10\n  if (round) {\n    const R = W / 2 - inset\n    return Array.from({ length: 60 }, (_, i) => {\n      const a = (i / 60) * 2 * Math.PI\n      return [W / 2 + R * Math.sin(a), H / 2 - R * Math.cos(a)]\n    })\n  }\n  // rounded rectangle: walk its perimeter by arc length\n  const x0 = inset, y0 = inset, x1 = W - inset, y1 = H - inset\n  const r = Math.min(80, (x1 - x0) / 2, (y1 - y0) / 2)\n  const sw = x1 - x0 - 2 * r, sh = y1 - y0 - 2 * r, arc = (Math.PI * r) / 2\n  // segments starting at top centre, clockwise\n  const segs = [\n    { len: sw / 2, at: (t) => [W / 2 + t, y0] },\n    { len: arc, at: (t) => corner(x1 - r, y0 + r, -Math.PI / 2 + t / r) },\n    { len: sh, at: (t) => [x1, y0 + r + t] },\n    { len: arc, at: (t) => corner(x1 - r, y1 - r, t / r) },\n    { len: sw, at: (t) => [x1 - r - t, y1] },\n    { len: arc, at: (t) => corner(x0 + r, y1 - r, Math.PI / 2 + t / r) },\n    { len: sh, at: (t) => [x0, y1 - r - t] },\n    { len: arc, at: (t) => corner(x0 + r, y0 + r, Math.PI + t / r) },\n    { len: sw / 2, at: (t) => [x0 + r + t, y0] },\n  ]\n  function corner(cx, cy, a) {\n    return [cx + r * Math.cos(a), cy + r * Math.sin(a)]\n  }\n  const total = segs.reduce((s, g) => s + g.len, 0)\n  return Array.from({ length: 60 }, (_, i) => {\n    let d = (i / 60) * total\n    for (const g of segs) {\n      if (d <= g.len) return g.at(d)\n      d -= g.len\n    }\n    return segs[0].at(0)\n  })\n}"},"dot":{"file":"watchface/index.js","start":140,"end":150,"code":"// CIRCLE ignores a partial prop.MORE (the dot never changes on device), so every dot keeps its full options\n// and an update re-sends all of them\nfunction dot(opts) {\n  const w = createWidget(widget.CIRCLE, opts)\n  w.opts = opts\n  return w\n}\nfunction setDot(w, patch) {\n  w.opts = Object.assign({}, w.opts, patch)\n  w.setProperty(prop.MORE, w.opts)\n}"},"label":{"file":"watchface/index.js","start":152,"end":164,"code":"function label(x, y, w, h, size, color, text) {\n  return createWidget(widget.TEXT, {\n    x, y, w, h,\n    color,\n    text_size: size,\n    char_space: Math.round(size / 6),\n    align_h: align.CENTER_H,\n    align_v: align.CENTER_V,\n    text_style: text_style.NONE,\n    font: fonts.mono,\n    text,\n  })\n}"},"init":{"file":"watchface/index.js","start":166,"end":181,"code":"WatchFace({\n  onInit() {\n    this.aod = getScene() === SCENE_AOD\n    this.time = new Time()\n    this.lastMinute = -1\n  },\n\n  build() {\n    const { width: W, height: H, screenShape } = getDeviceInfo()\n    const round = screenShape === SCREEN_SHAPE_ROUND\n    const cx = W / 2\n    const cy = H / 2\n    const p = Math.floor((W * 0.8) / (SPAN + 1)) // dot pitch\n    const left = cx - (SPAN * p) / 2\n    const top = cy - 4 * p // first dot row; the block sits a pitch above centre\n    this.dot = { on: Math.round(p * 0.42), off: Math.round(p * 0.2) }"},"buildDate":{"file":"watchface/index.js","start":183,"end":184,"code":"    // ---- date: SAT · 29 NOV ----\n    this.date = label(0, top - p - 40, W, 28, 18, this.aod ? C.mute : C.grey, '')"},"buildClock":{"file":"watchface/index.js","start":186,"end":212,"code":"    // ---- clock: 4 digits × 5×7 dots, plus a two-dot colon ----\n    this.cells = DIGIT_COL.map((col0) => {\n      const grid = []\n      for (let r = 0; r < ROWS; r++) {\n        for (let c = 0; c < COLS; c++) {\n          grid.push(\n            dot({\n              center_x: left + (col0 + c) * p,\n              center_y: top + r * p,\n              radius: this.dot.off,\n              // AOD: unlit dots vanish (alpha 0) so only the digits draw\n              color: C.s2,\n              alpha: this.aod ? 0 : 255,\n            })\n          )\n        }\n      }\n      return grid\n    })\n    for (const r of [2, 4]) {\n      dot({\n        center_x: left + COLON_COL * p,\n        center_y: top + r * p,\n        radius: this.dot.on,\n        color: this.aod ? C.grey : C.fg,\n      })\n    }"},"buildAmpm":{"file":"watchface/index.js","start":214,"end":215,"code":"    // ---- AM / PM: under everything, only when the watch is set to 12 h ----\n    this.ampm = label(0, top + 8 * p + 78, W, 24, 16, this.aod ? C.mute : C.grey, '')"},"buildTail":{"file":"watchface/index.js","start":217,"end":224,"code":"    if (!this.aod) this.buildLive(W, H, round, cx, top, p)\n\n    this.drawTime(true)\n    // minute redraw: onPerMinute (API 2.1+) wakes us even in AOD; otherwise poll\n    if (this.time.onPerMinute) this.time.onPerMinute(() => this.drawTime())\n    else this.minutePoll = setInterval(() => this.drawTime(), this.aod ? 20000 : 1000)\n    if (this.time.onPerDay) this.time.onPerDay(() => this.drawTime(true))\n  },"},"rimLive":{"file":"watchface/index.js","start":226,"end":246,"code":"  // everything that only lives on the awake face: rim, red seconds, complications\n  buildLive(W, H, round, cx, top, p) {\n    // ---- rim: 60 dead dots, hour marks a step brighter; one red dot is the second ----\n    this.rim = rim(W, H, round)\n    this.rim.forEach(([x, y], i) => {\n      const hour = i % 5 === 0\n      dot({\n        center_x: Math.round(x),\n        center_y: Math.round(y),\n        radius: hour ? 3 : 2,\n        color: hour ? C.mute : C.s3,\n      })\n    })\n    this.sec = dot({\n      center_x: Math.round(this.rim[0][0]),\n      center_y: Math.round(this.rim[0][1]),\n      radius: 5,\n      color: C.accent,\n    })\n    this.tick()\n    this.secTimer = setInterval(() => this.tick(), 1000)"},"bar":{"file":"watchface/index.js","start":248,"end":259,"code":"    // ---- battery: dotted progress, like the rice's media bar ----\n    const barY = top + 8 * p\n    const bp = Math.round(p * 0.85)\n    const barLeft = cx - ((BAR_DOTS - 1) * bp) / 2\n    this.bar = Array.from({ length: BAR_DOTS }, (_, i) =>\n      dot({\n        center_x: Math.round(barLeft + i * bp),\n        center_y: barY,\n        radius: 3,\n        color: C.s3,\n      })\n    )"},"stats":{"file":"watchface/index.js","start":261,"end":287,"code":"    // ---- complications: value over caps label ----\n    const colW = 104\n    const valY = barY + 14\n    const col = (dx, name) => {\n      const x = cx + dx - colW / 2\n      const v = label(x, valY, colW, 34, 24, C.fg, '--')\n      label(x, valY + 34, colW, 20, 12, C.grey, name)\n      return v\n    }\n    this.batText = col(-112, 'BAT')\n    this.stepText = col(0, 'STEPS')\n    this.third = THIRD_STATS[THIRD]\n    this.thirdText = col(112, this.third.label)\n\n    this.battery = new Battery()\n    this.step = new Step()\n    this.thirdSensor = this.third.sensor(this.time)\n    this.onBattery = () => this.drawBattery()\n    this.onStep = () => this.stepText.setProperty(prop.TEXT, String(this.step.getCurrent()))\n    this.onThird = () => this.thirdText.setProperty(prop.TEXT, this.third.text(this.thirdSensor))\n    this.battery.onChange(this.onBattery)\n    this.step.onChange(this.onStep)\n    if (this.third.watch) this.third.watch(this.thirdSensor, this.onThird)\n    this.onBattery()\n    this.onStep()\n    this.onThird()\n  },"},"tick":{"file":"watchface/index.js","start":289,"end":292,"code":"  tick() {\n    const [x, y] = this.rim[this.time.getSeconds() % 60]\n    setDot(this.sec, { center_x: Math.round(x), center_y: Math.round(y) })\n  },"},"drawTime":{"file":"watchface/index.js","start":294,"end":320,"code":"  drawTime(force) {\n    const t = this.time\n    const m = t.getMinutes()\n    if (!force && m === this.lastMinute) return\n    this.lastMinute = m\n    // 12 h needs API 2.1 (getHourFormat); older firmware stays on 24 h\n    const h12 = !!t.getHourFormat && t.getHourFormat() === TIME_HOUR_FORMAT_12\n    const h = h12 ? t.getFormatHour() : t.getHours()\n    const digits = [Math.floor(h / 10), h % 10, Math.floor(m / 10), m % 10]\n    // hours white, minutes red like the second dot; AOD stays grey (no red when dimmed)\n    digits.forEach((d, i) => {\n      const on = this.aod ? C.grey : i < 2 ? C.fg : C.accent\n      this.cells[i].forEach((w, k) => {\n        const isOn = lit(d, Math.floor(k / COLS), k % COLS)\n        setDot(w, {\n          radius: isOn ? this.dot.on : this.dot.off,\n          color: isOn ? on : C.s2,\n          alpha: isOn || !this.aod ? 255 : 0,\n        })\n      })\n    })\n    this.ampm.setProperty(prop.TEXT, h12 ? (t.getHours() < 12 ? 'AM' : 'PM') : '')\n    const dd = String(t.getDate()).padStart(2, '0')\n    this.date.setProperty(prop.TEXT, `${DAYS[t.getDay() - 1]} · ${dd} ${MONTHS[t.getMonth() - 1]}`)\n    // third stats without a change event (PAI, HI/LO, WEEK) refresh here, once a minute\n    if (this.onThird && !this.third.watch) this.onThird()\n  },"},"drawBattery":{"file":"watchface/index.js","start":322,"end":328,"code":"  drawBattery() {\n    const v = this.battery.getCurrent()\n    const low = v <= LOW_BATTERY\n    const n = Math.round((v / 100) * BAR_DOTS)\n    this.bar.forEach((w, i) => setDot(w, { color: i < n ? (low ? C.red : C.fg) : C.s3 }))\n    this.batText.setProperty(prop.MORE, { text: `${v}%`, color: low ? C.red : C.fg })\n  },"},"destroy":{"file":"watchface/index.js","start":330,"end":337,"code":"  onDestroy() {\n    if (this.secTimer) clearInterval(this.secTimer)\n    if (this.minutePoll) clearInterval(this.minutePoll)\n    if (this.battery) this.battery.offChange(this.onBattery)\n    if (this.step) this.step.offChange(this.onStep)\n    if (this.thirdSensor && this.third.unwatch) this.third.unwatch(this.thirdSensor, this.onThird)\n  },\n})"},"theme":{"file":"watchface/theme.js","start":1,"end":22,"code":"// Something theme — ported from glyph-rice (config/quickshell/glyph/rice.json + Theme.qml).\n// \"Black, white dots, one red.\" Red marks the one live thing on screen; it doubles as the alarm colour.\n// Grey roles follow Theme.qml's dark ramp: bg, s1, s2, s3, mute, grey, fg.\n\nexport const palette = {\n  bg: 0x000000, // background\n  s1: 0x0e0e0e, // surfaces (rice.json \"surface\")\n  s2: 0x1a1a1a, // tiles, unlit matrix dots\n  s3: 0x2a2a2a, // lines, dead dots (rice.json \"line\")\n  mute: 0x4a4a4a, // inactive\n  grey: 0x8c8c8c, // labels, secondary (rice.json \"dim\")\n  fg: 0xf2f2f2, // text, lit dots\n  accent: 0xd71921, // Nothing red: the single live thing (seconds)\n  red: 0xd71921, // alarm: low battery\n}\n\n// Doto (dot-matrix) is drawn as CIRCLE widgets; Space Mono carries the caps labels, as in the rice.\nexport const fonts = {\n  mono: 'fonts/SpaceMono-Regular.ttf',\n}\n\nexport const LOW_BATTERY = 20"},"dotfont":{"file":"watchface/dotfont.js","start":1,"end":21,"code":"// 5×7 dot-matrix digits in the spirit of the rice's Doto clock. '#' = lit dot.\nexport const COLS = 5\nexport const ROWS = 7\n\nconst GLYPHS = {\n  0: ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],\n  1: ['..#..', '.##..', '#.#..', '..#..', '..#..', '..#..', '#####'],\n  2: ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'],\n  3: ['.###.', '#...#', '....#', '..##.', '....#', '#...#', '.###.'],\n  4: ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],\n  5: ['#####', '#....', '####.', '....#', '....#', '#...#', '.###.'],\n  6: ['..##.', '.#...', '#....', '####.', '#...#', '#...#', '.###.'],\n  7: ['#####', '....#', '...#.', '..#..', '.#...', '.#...', '.#...'],\n  8: ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],\n  9: ['.###.', '#...#', '#...#', '.####', '....#', '...#.', '.##..'],\n}\n\n// lit(d, row, col) → whether that dot is on for digit d\nexport function lit(d, row, col) {\n  return GLYPHS[d][row][col] === '#'\n}"},"appjson":{"file":"app.json","start":15,"end":52,"code":"  \"permissions\": [\n    \"data:os.device.info\",\n    \"data:user.hd.step\",\n    \"data:user.hd.heart_rate\",\n    \"data:user.hd.stand\",\n    \"data:user.hd.pai\",\n    \"data:user.hd.calorie\",\n    \"data:user.hd.distance\",\n    \"data:user.hd.spo2\",\n    \"data:user.hd.stress\"\n  ],\n  \"runtime\": {\n    \"apiVersion\": {\n      \"compatible\": \"2.0.0\",\n      \"target\": \"2.0.0\",\n      \"minVersion\": \"2.0.0\"\n    }\n  },\n  \"targets\": {\n    \"416x416-amazfit-gtr-mini\": {\n      \"module\": {\n        \"watchface\": {\n          \"path\": \"watchface/index\",\n          \"main\": 1,\n          \"editable\": 0,\n          \"lockscreen\": 0,\n          \"hightCost\": 0\n        }\n      },\n      \"platforms\": [\n        {\n          \"name\": \"LeidenW\",\n          \"deviceSource\": 251,\n          \"chip\": \"ZPS002\"\n        }\n      ],\n      \"designWidth\": 416\n    },"},"harnessPerm":{"file":"scripts/harness.mjs","start":11,"end":22,"code":"// APIs that throw PERMISSION DENIED on the watch unless app.json lists the permission\nconst PERMISSION = {\n  getDeviceInfo: 'data:os.device.info',\n  Step: 'data:user.hd.step',\n  HeartRate: 'data:user.hd.heart_rate',\n  Stand: 'data:user.hd.stand',\n  Pai: 'data:user.hd.pai',\n  Calorie: 'data:user.hd.calorie',\n  Distance: 'data:user.hd.distance',\n  BloodOxygen: 'data:user.hd.spo2',\n  Stress: 'data:user.hd.stress',\n}"},"harnessFakes":{"file":"scripts/harness.mjs","start":84,"end":87,"code":"    Battery: class { getCurrent() { return s.battery } onChange() {} offChange() {} },\n    Step: class { constructor() { need('Step') } getCurrent() { return s.steps } onChange() {} offChange() {} },\n    HeartRate: class { constructor() { need('HeartRate') } getLast() { return s.hr } onLastChange() {} offLastChange() {} },\n    Stand: class { constructor() { need('Stand') } getCurrent() { return s.stand } getTarget() { return s.standGoal } onChange() {} offChange() {} },"}};
+const GLYPHS0 = {"0":[".###.","#...#","#...#","#...#","#...#","#...#",".###."],"1":["..#..",".##..","#.#..","..#..","..#..","..#..","#####"],"2":[".###.","#...#","....#","...#.","..#..",".#...","#####"],"3":[".###.","#...#","....#","..##.","....#","#...#",".###."],"4":["...#.","..##.",".#.#.","#..#.","#####","...#.","...#."],"5":["#####","#....","####.","....#","....#","#...#",".###."],"6":["..##.",".#...","#....","####.","#...#","#...#",".###."],"7":["#####","....#","...#.","..#..",".#...",".#...",".#..."],"8":[".###.","#...#","#...#",".###.","#...#","#...#",".###."],"9":[".###.","#...#","#...#",".####","....#","...#.",".##.."]};
+const PAL0 = {"bg":{"hex":"#000000","note":"background"},"s1":{"hex":"#0E0E0E","note":"surfaces (rice.json \"surface\")"},"s2":{"hex":"#1A1A1A","note":"tiles, unlit matrix dots"},"s3":{"hex":"#2A2A2A","note":"lines, dead dots (rice.json \"line\")"},"mute":{"hex":"#4A4A4A","note":"inactive"},"grey":{"hex":"#8C8C8C","note":"labels, secondary (rice.json \"dim\")"},"fg":{"hex":"#F2F2F2","note":"text, lit dots"},"accent":{"hex":"#D71921","note":"Nothing red: the single live thing (seconds)"},"red":{"hex":"#D71921","note":"alarm: low battery"}};
+
+const DEV = {
+  gtr: { W: 416, H: 416, round: true, target: '416x416-amazfit-gtr-mini' },
+  bip: { W: 390, H: 450, round: false, target: '390x450-amazfit-bip-6' },
+}
+const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+const DIGIT_COL = [0, 6, 14, 20], COLON_COL = 12, SPAN = 24, BAR_DOTS = 20, LOW_BATTERY = 20
+
+const S = { dev: 'gtr', aod: false, live: true, fixed: '11:56', h12: true, bat: 88, steps: 300, bpm: 75, third: 'STAND', stand: 7, standGoal: 12, sel: 'clock', gd: 1 }
+const glyphs = JSON.parse(JSON.stringify(GLYPHS0))
+const pal = {}; for (const k in PAL0) pal[k] = PAL0[k].hex
+
+// ---- same geometry as watchface/index.js rim() ----
+function rim(W, H, round) {
+  const inset = 10
+  if (round) {
+    const R = W / 2 - inset
+    return Array.from({ length: 60 }, (_, i) => { const a = (i / 60) * 2 * Math.PI; return [W / 2 + R * Math.sin(a), H / 2 - R * Math.cos(a)] })
+  }
+  const x0 = inset, y0 = inset, x1 = W - inset, y1 = H - inset
+  const r = Math.min(80, (x1 - x0) / 2, (y1 - y0) / 2)
+  const sw = x1 - x0 - 2 * r, sh = y1 - y0 - 2 * r, arc = (Math.PI * r) / 2
+  const corner = (cx, cy, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)]
+  const segs = [
+    { len: sw / 2, at: (t) => [W / 2 + t, y0] },
+    { len: arc, at: (t) => corner(x1 - r, y0 + r, -Math.PI / 2 + t / r) },
+    { len: sh, at: (t) => [x1, y0 + r + t] },
+    { len: arc, at: (t) => corner(x1 - r, y1 - r, t / r) },
+    { len: sw, at: (t) => [x1 - r - t, y1] },
+    { len: arc, at: (t) => corner(x0 + r, y1 - r, Math.PI / 2 + t / r) },
+    { len: sh, at: (t) => [x0, y1 - r - t] },
+    { len: arc, at: (t) => corner(x0 + r, y0 + r, Math.PI + t / r) },
+    { len: sw / 2, at: (t) => [x0 + r + t, y0] },
+  ]
+  const total = segs.reduce((s, g) => s + g.len, 0)
+  return Array.from({ length: 60 }, (_, i) => { let d = (i / 60) * total; for (const g of segs) { if (d <= g.len) return g.at(d); d -= g.len } return segs[0].at(0) })
+}
+const lit = (d, r, c) => glyphs[d][r][c] === '#'
+const circ = (x, y, r, fill) => `<circle cx="${Math.round(x * 10) / 10}" cy="${Math.round(y * 10) / 10}" r="${r}" fill="${fill}"/>`
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const text = (x, y, w, h, size, fill, t) => t ? `<text x="${x + w / 2}" y="${y + h / 2}" font-family="Space Mono, monospace" font-size="${size}" letter-spacing="${Math.round(size / 6)}" fill="${fill}" text-anchor="middle" dominant-baseline="central">${esc(t)}</text>` : ''
+const box = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`
+
+function now() {
+  const d = new Date()
+  if (!S.live) { const [h, m] = (S.fixed || '11:56').split(':').map(Number); d.setHours(h || 0, m || 0) }
+  return d
+}
+
+function isoWeek(d) {
+  const t = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()), DAY = 86400000
+  const thu = t + (3 - ((new Date(t).getUTCDay() + 6) % 7)) * DAY
+  return 1 + Math.floor((thu - Date.UTC(new Date(thu).getUTCFullYear(), 0, 1)) / DAY / 7)
+}
+// [label, value, colour] for the third stat; sample values for options without a control
+function third(t) {
+  const C = pal
+  switch (S.third) {
+    case 'STAND': return ['STAND', `${S.stand}/${S.standGoal}`, C.fg]
+    case 'BPM': return ['BPM', S.bpm > 0 ? String(S.bpm) : '--', C.fg]
+    case 'PAI': return ['PAI', '86', C.fg]
+    case 'KCAL': return ['KCAL', '412', C.fg]
+    case 'KM': return ['KM', '3.2', C.fg]
+    case 'SPO2': return ['SPO2', '98%', C.fg]
+    case 'STRESS': return ['STRESS', '32', C.fg]
+    case 'HILO': return ['HI/LO', '24/18', C.fg]
+    case 'WEEK': return ['WEEK', `W${isoWeek(t)}`, C.fg]
+  }
+}
+function draw() {
+  const { W, H, round } = DEV[S.dev], C = pal, aod = S.aod
+  const cx = W / 2, cy = H / 2
+  const p = Math.floor((W * 0.8) / (SPAN + 1)), left = cx - (SPAN * p) / 2, top = cy - 4 * p
+  const on = Math.round(p * 0.42), off = Math.round(p * 0.2)
+  const t = now(), raw = t.getHours(), m = t.getMinutes()
+  const h = S.h12 ? raw % 12 || 12 : raw
+  const g = { rim: '', date: '', clock: '', ampm: '', battery: '', stats: '' }, hit = []
+
+  const dateY = top - p - 40
+  g.date = text(0, dateY, W, 28, 18, aod ? C.mute : C.grey, `${DAYS[(t.getDay() + 6) % 7]} · ${String(t.getDate()).padStart(2, '0')} ${MONTHS[t.getMonth()]}`)
+  hit.push(['date', box(cx - 120, dateY, 240, 28)])
+
+  const digits = [Math.floor(h / 10), h % 10, Math.floor(m / 10), m % 10]
+  digits.forEach((d, i) => {
+    const col = aod ? C.grey : i < 2 ? C.fg : C.accent
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) {
+      const isOn = lit(d, r, c)
+      if (!isOn && aod) continue
+      g.clock += circ(left + (DIGIT_COL[i] + c) * p, top + r * p, isOn ? on : off, isOn ? col : C.s2)
+    }
+  })
+  for (const r of [2, 4]) g.clock += circ(left + COLON_COL * p, top + r * p, on, aod ? C.grey : C.fg)
+  hit.push(['clock', box(left - p * 0.7, top - p * 0.7, SPAN * p + p * 1.4, 6 * p + p * 1.4)])
+
+  const ampmY = top + 8 * p + 78
+  g.ampm = text(0, ampmY, W, 24, 16, aod ? C.mute : C.grey, S.h12 ? (raw < 12 ? 'AM' : 'PM') : '')
+  hit.push(['ampm', box(cx - 40, ampmY, 80, 24)])
+
+  if (!aod) {
+    const pts = rim(W, H, round)
+    pts.forEach(([x, y], i) => { const hr = i % 5 === 0; g.rim += circ(Math.round(x), Math.round(y), hr ? 3 : 2, hr ? C.mute : C.s3) })
+    const [sx, sy] = pts[t.getSeconds() % 60]
+    g.rim += circ(Math.round(sx), Math.round(sy), 5, C.accent)
+    hit.unshift(['rim', `<path d="M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join('L')}Z"/>`])
+
+    const barY = top + 8 * p, bp = Math.round(p * 0.85), barLeft = cx - ((BAR_DOTS - 1) * bp) / 2
+    const low = S.bat <= LOW_BATTERY, n = Math.round((S.bat / 100) * BAR_DOTS)
+    for (let i = 0; i < BAR_DOTS; i++) g.battery += circ(Math.round(barLeft + i * bp), barY, 3, i < n ? (low ? C.red : C.fg) : C.s3)
+    hit.push(['battery', box(barLeft - 9, barY - 9, (BAR_DOTS - 1) * bp + 18, 18)])
+
+    const colW = 104, valY = barY + 14
+    const col = (dx, name, v, fill) => { const x = cx + dx - colW / 2; return text(x, valY, colW, 34, 24, fill, v) + text(x, valY + 34, colW, 20, 12, C.grey, name) }
+    g.stats = col(-112, 'BAT', `${S.bat}%`, low ? C.red : C.fg) + col(0, 'STEPS', String(S.steps), C.fg) + col(112, ...third(t))
+    hit.push(['stats', box(cx - 112 - colW / 2, valY, 224 + colW, 56)])
+  }
+
+  const sel = S.sel, regionSel = !!g[sel] || (sel in g)
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="${H}" rx="${round ? W / 2 : 80}" fill="${C.bg}"/>`
+  for (const k in g) svg += `<g class="comp${k === sel ? ' on' : ''}">${g[k]}</g>`
+  for (const [k, shape] of hit) svg += `<g class="hit${k === sel ? ' on' : ''}" data-c="${k}"><title>${COMP[k].name}</title>${shape}</g>`
+  const el = document.getElementById('watch')
+  el.innerHTML = svg + '</svg>'
+  el.classList.toggle('has-sel', ['rim', 'date', 'clock', 'ampm', 'battery', 'stats'].includes(sel))
+  const fr = document.getElementById('frame')
+  fr.className = 'watch-frame ' + (round ? 'round' : 'rect')
+  fr.style.aspectRatio = `${W + 28} / ${H + 28}`
+}
+
+// ---- tiny JS/JSON highlighter ----
+const TOK = /(\/\/.*$)|('(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|"(?:[^"\\]|\\.)*")|\b(0x[0-9a-fA-F]+|\d+(?:\.\d+)?)\b|\b(const|let|var|function|return|if|else|for|of|in|new|import|from|export|this|true|false|null|undefined|class|throw)\b|([A-Za-z_$][\w$]*)(?=\s*\()/gm
+function hl(line) {
+  let out = '', last = 0
+  line.replace(TOK, (m, c, s, n, k, f, i) => {
+    out += esc(line.slice(last, i)); last = i + m.length
+    const cls = c ? 'c' : s ? 's' : n ? 'n' : k ? 'k' : 'f'
+    out += `<span class="t-${cls}">${esc(m)}</span>`
+  })
+  return out + esc(line.slice(last))
+}
+
+const FILE = { 'index.js': 'watchface/index.js', 'theme.js': 'watchface/theme.js', 'dotfont.js': 'watchface/dotfont.js', 'app.json': 'app.json', 'harness.mjs': 'scripts/harness.mjs' }
+function parseLoc(loc) {
+  const m = /^([\w.]+):(\d+)(?:-(\d+))?$/.exec(loc); if (!m) return null
+  return { file: FILE[m[1]], a: +m[2], b: +(m[3] || m[2]) }
+}
+
+// ---- component catalogue ----
+const COMP = {
+  rim: { name: 'Rim & second dot', region: true, where: 'buildLive() · rim() · tick()',
+    sum: '60 dim dots walk the screen edge clockwise from 12 o\'clock. Every fifth is an hour mark, one step brighter. A single red dot hops along the same 60 points once a second: that is the whole second hand. Awake face only.',
+    knobs: [['inset = 10', 'index.js:102', 'Distance from the screen edge, both shapes.'], ['Math.min(80, …)', 'index.js:112', 'Corner radius of the rim path on the Bip 6.'], ['i % 5 === 0', 'index.js:231', 'Which dots are hour marks.'], ['radius 3 · 2', 'index.js:235-236', 'Hour mark vs minor dot size and colour.'], ['radius 5 · C.accent', 'index.js:242-243', 'The red second dot.'], ['1000 ms', 'index.js:246', 'Second tick. The biggest battery cost on the face.']],
+    note: 'rim() returns points, not widgets, so tick() reuses them: the red dot moves to rim[seconds]. On a round screen it is a circle; on the Bip 6 it walks a rounded rectangle by arc length, so the points stay evenly spaced through the corners.',
+    snips: ['rim', 'rimLive', 'tick'] },
+  date: { name: 'Date', region: true, where: 'build() · drawTime()',
+    sum: 'Weekday, date and month in Space Mono caps, centred above the clock. The text is written by drawTime(), so it updates with the minute redraw and again at midnight via onPerDay.',
+    knobs: [['top - p - 40', 'index.js:184', 'Vertical position, measured up from the clock\'s first dot row.'], ['18', 'index.js:184', 'Font size. Letter spacing is size / 6.'], ['C.grey / C.mute', 'index.js:184', 'Colour awake / in AOD.'], ['DAYS, MONTHS', 'index.js:8-9', 'Labels. Zepp\'s getDay() returns 1 for Monday, so DAYS starts at MON.'], ['`${…} · ${dd} ${…}`', 'index.js:317', 'Format string.']],
+    snips: ['label', 'buildDate', 'drawTime'] },
+  clock: { name: 'Dot-matrix clock', region: true, where: 'build() · drawTime() · dotfont.js',
+    sum: 'Four 5×7 digits and a two-dot colon: 142 CIRCLE widgets, created once in build(). Each minute drawTime() looks up every dot in dotfont.js and changes only its radius and colour. Hours white, minutes red.',
+    knobs: [['W * 0.8', 'index.js:178', 'Clock width as a share of the screen. Sets the pitch p, which the rest of the layout is measured in.'], ['cy - 4 * p', 'index.js:180', 'First dot row: the block sits one pitch above centre.'], ['p * 0.42 · p * 0.2', 'index.js:181', 'Lit and unlit dot radius.'], ['DIGIT_COL · COLON_COL', 'index.js:12-13', 'Start column of each digit and the colon (5 columns + 1 gap).'], ['i < 2 ? C.fg : C.accent', 'index.js:305', 'Hours white, minutes red.'], ['GLYPHS', 'dotfont.js:5-16', 'Digit shapes. Edit one below.']],
+    note: 'A CIRCLE on the device ignores a partial prop.MORE, so setDot() keeps every dot\'s full options and re-sends them all. The harness throws on a partial update (harness.mjs:54) so you find out offline.',
+    extra: 'glyph', snips: ['consts', 'buildClock', 'dot', 'drawTime', 'dotfont'] },
+  battery: { name: 'Battery bar', region: true, where: 'buildLive() · drawBattery()',
+    sum: '20 dots under the clock, one per 5 %. Filled dots are white; at 20 % and below the filled dots and the percentage both turn red. Drag the battery slider to see it.',
+    knobs: [['BAR_DOTS = 20', 'index.js:10', 'Number of dots.'], ['top + 8 * p', 'index.js:249', 'Vertical position: one empty row below the clock.'], ['p * 0.85', 'index.js:250', 'Dot spacing.'], ['LOW_BATTERY = 20', 'theme.js:22', 'Threshold for red.'], ['drawBattery()', 'index.js:322-328', 'Fill and colour logic, called on every battery change.']],
+    snips: ['bar', 'drawBattery'] },
+  stats: { name: 'BAT · STEPS · STAND', region: true, where: 'buildLive() · THIRD_STATS',
+    sum: 'Three columns, value over a caps label. Each sensor\'s change callback writes its text, so values refresh without reopening the face. The third column is swappable: THIRD picks one of nine options, from STAND (hours stood over the goal, e.g. 7/12) to WEEK (ISO week, no sensor at all). Options with no change event (PAI, HI/LO, WEEK) refresh on the minute redraw. Try them with the 3rd stat picker; values other than STAND and BPM are samples.',
+    knobs: [['THIRD', 'index.js:19', 'Which third stat to show: STAND, BPM, PAI, KCAL, KM, SPO2, STRESS, HILO or WEEK. The only line to change to swap.'], ['THIRD_STATS', 'index.js:25', 'One entry per option: label, sensor, text format, and watch/unwatch when the sensor has a change event. Add an entry to add an option.'], ['colW = 104', 'index.js:262', 'Column width. About 5 characters fit at size 24, so 12/12 still fits.'], ['barY + 14', 'index.js:263', 'Values sit 14 px under the battery bar.'], ['-112 · 0 · 112', 'index.js:270-273', 'Column offsets from centre and their labels.'], ['24 · 12', 'index.js:266-267', 'Value and label font sizes.'], ['permissions', 'app.json:15-25', 'Every sensor throws without its permission.']],
+    note: 'Only the chosen option\'s sensor is created, so the other costs nothing on the watch. app.json lists every option\'s permission so swapping is one line; the watch asks for all of them on install, so trim the list once you settle on one. Sensors throw PERMISSION DENIED on the watch unless app.json lists them, and harness.mjs enforces the same rule offline, so a new option needs a fake there too. Tests pick an option with run({ third: \'BPM\' }).',
+    snips: ['third', 'stats', 'destroy', 'harnessPerm', 'harnessFakes'] },
+  ampm: { name: 'AM / PM', region: true, where: 'build() · drawTime()',
+    sum: 'Shown under everything only when the watch is set to 12-hour; in 24-hour mode the label is empty. Reading the setting needs getHourFormat() from API 2.1, so older firmware stays on 24-hour.',
+    knobs: [['top + 8 * p + 78', 'index.js:215', 'Vertical position.'], ['16', 'index.js:215', 'Font size.'], ['getHourFormat()', 'index.js:300', '12/24 h detection.'], ['raw < 12', 'index.js:315', 'AM / PM choice.']],
+    snips: ['buildAmpm', 'drawTime'] },
+  aod: { name: 'Always-on (AOD)', where: 'onInit() · build()',
+    sum: 'The scene is read once in onInit(). In AOD the face skips buildLive(): no rim, no red dot, no bar, no stats, no one-second timer. Unlit dots get alpha 0 and the digits turn grey, so only the time and date draw.',
+    knobs: [['getScene() === SCENE_AOD', 'index.js:168', 'Decides the scene.'], ['alpha: this.aod ? 0 : 255', 'index.js:198', 'Hides unlit dots.'], ['if (!this.aod) buildLive', 'index.js:217', 'Skips everything live.'], ['this.aod ? C.grey', 'index.js:305', 'Grey digits, no red.'], ['20000', 'index.js:222', 'Poll interval in AOD when onPerMinute (API 2.1) is missing.']],
+    extra: 'aod', snips: ['init', 'buildTail', 'drawTime'] },
+  theme: { name: 'Theme palette', where: 'watchface/theme.js',
+    sum: 'theme.js is the whole palette, ported from the glyph rice. Every widget takes its colour from it, so one change recolours the face. Pick colours below: the preview repaints and the theme.js block is written for you to paste.',
+    extra: 'palette', snips: ['theme'] },
+  lifecycle: { name: 'Lifecycle', where: 'WatchFace({ onInit, build, onDestroy })',
+    sum: 'A watch face is one render surface. No pages, no router: WatchFace() gets three hooks and builds every widget once, then only updates properties.',
+    extra: 'flow', snips: ['imports', 'init', 'buildTail', 'destroy'] },
+  targets: { name: 'app.json targets', where: 'app.json',
+    sum: 'app.json declares appType "watchface", the sensor permissions, and one entry per device. Both targets point at the same watchface/index; the code reads the screen size and shape at runtime, so the rim switches shape on its own.',
+    knobs: [['"appType": "watchface"', 'app.json:6', 'Makes it a face, not a mini-app.'], ['permissions', 'app.json:15-25', 'Device info, steps, and every third-stat sensor. The watch asks for each on install.'], ['apiVersion 2.0.0', 'app.json:27-31', 'Minimum API. 2.1 features are feature-detected in code.'], ['target key', 'app.json:34', 'Use the same name with zeus -t.'], ['designWidth', 'app.json:51', 'Screen width the layout is designed at.']],
+    note: 'To add a device: copy a target block, change the key, platforms and designWidth, and add a dev:/build: script in package.json. Add its size to TARGETS in harness.mjs so tests and previews cover it.',
+    snips: ['appjson'] },
+}
+const ORDER = ['rim', 'date', 'clock', 'battery', 'stats', 'ampm', '|', 'aod', 'theme', 'lifecycle', 'targets']
+
+function snipHTML(key, knobLines) {
+  const s = SNIP[key]
+  const rows = s.code.split('\n').map((l, i) => {
+    const n = s.start + i, k = knobLines.has(`${s.file}:${n}`)
+    return `<span class="ln${k ? ' knob' : ''}" data-l="${s.file}:${n}"><i>${n}</i>${hl(l)}</span>`
+  }).join('')
+  return `<div class="snip"><div class="bar"><b>${s.file}</b><span>${s.start}–${s.end}</span></div><pre>${rows}</pre></div>`
+}
+
+function extraHTML(kind) {
+  if (kind === 'glyph') return `<div class="glyph" id="glyph"><div style="display:grid;gap:10px"><span class="k">Digit</span><div class="gdigits" id="gd">${[...Array(10).keys()].map((d) => `<button data-d="${d}" aria-pressed="${d === S.gd}">${d}</button>`).join('')}</div></div>
+    <div style="display:grid;gap:10px"><span class="k">5 × 7 · click dots</span><div class="ggrid" id="gg"></div></div>
+    <div class="gout"><span class="k">dotfont.js line</span><pre id="gline"></pre><div class="btns"><button class="btn" data-copy="gline">Copy line</button><button class="btn" id="greset">Reset digit</button></div><p class="note" style="margin:0">Edits repaint the preview wherever that digit shows. Paste the line over the same digit in <code>GLYPHS</code>.</p></div></div>`
+  if (kind === 'palette') return `<div class="pal" id="pal">${Object.keys(PAL0).map((k) => `<div class="p"><input type="color" id="pc-${k}" data-k="${k}" value="${pal[k].toLowerCase()}" aria-label="${k}"><span class="n">${k}</span><span class="h" id="ph-${k}">${pal[k]}</span><span class="w">${esc(PAL0[k].note)}</span></div>`).join('')}</div>
+    <div class="palout"><span class="k">watchface/theme.js</span><pre id="palout"></pre><div class="btns"><button class="btn" data-copy="palout">Copy block</button><button class="btn" id="preset">Reset palette</button></div></div>`
+  if (kind === 'aod') return `<div class="btns"><button class="btn" id="aodgo">${S.aod ? 'Back to awake' : 'Preview AOD'}</button></div>`
+  if (kind === 'flow') {
+    const st = (cls, code, p) => `<div class="step ${cls}"><div class="rail"><b></b><s></s></div><div class="body"><code>${code}</code><p>${p}</p></div></div>`
+    return `<div class="flow">${st('', 'onInit()', 'Reads the scene (awake or AOD) and creates the Time sensor.')}
+      ${st('', 'build()', 'Reads screen size and shape, computes the pitch p, then creates the date label, 140 clock dots + colon, and the AM/PM label.')}
+      ${st(S.aod ? 'skip' : 'live', 'buildLive()  · awake only', 'Rim dots and red second dot with a 1 s timer, battery bar, the three stats, and the battery, step and third-stat (stand or heart-rate) listeners.')}
+      ${st('', 'drawTime(true)  → onPerMinute / onPerDay', 'Paints digits, date and AM/PM now, then on every minute. Without API 2.1 it polls: every 1 s awake, 20 s in AOD.')}
+      ${st('', 'onDestroy()', 'Clears both timers and removes every sensor listener.')}</div>`
+  }
+  return ''
+}
+
+function renderTabs() {
+  document.getElementById('tabs').innerHTML = ORDER.map((k) => k === '|' ? '<span class="sep" aria-hidden="true"></span>' :
+    `<button role="tab" data-c="${k}" class="${COMP[k].region ? 'region' : ''}" aria-selected="${k === S.sel}"><span class="d"></span>${COMP[k].name}</button>`).join('')
+}
+
+function renderPanel() {
+  const c = COMP[S.sel]
+  const knobLines = new Set()
+  for (const [, loc] of c.knobs || []) { const L = parseLoc(loc); if (L) for (let n = L.a; n <= L.b; n++) knobLines.add(`${L.file}:${n}`) }
+  const shown = new Set(); (c.snips || []).forEach((k) => { const s = SNIP[k]; for (let n = s.start; n <= s.end; n++) shown.add(`${s.file}:${n}`) })
+  const knobs = c.knobs ? `<div class="tablewrap"><table class="knobs"><thead><tr><th>Knob</th><th>Where</th><th>What it does</th></tr></thead><tbody>${c.knobs.map(([k, loc, w]) => {
+    const L = parseLoc(loc), linkable = L && shown.has(`${L.file}:${L.a}`)
+    return `<tr><td>${esc(k)}</td><td class="loc">${linkable ? `<a href="#" data-jump="${L.file}:${L.a}">${loc}</a>` : `<span>${loc}</span>`}</td><td>${esc(w)}</td></tr>`
+  }).join('')}</tbody></table></div>` : ''
+  document.getElementById('panel').innerHTML = `<div class="head"><span class="where">${esc(c.where)}</span><h2>${c.name}</h2><p>${esc(c.sum)}</p></div>
+    ${knobs}${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}${c.extra ? extraHTML(c.extra) : ''}
+    ${(c.snips || []).map((k) => snipHTML(k, knobLines)).join('')}`
+  if (c.extra === 'glyph') renderGlyph()
+  if (c.extra === 'palette') renderPalOut()
+}
+
+function renderGlyph() {
+  const g = glyphs[S.gd]
+  document.getElementById('gg').innerHTML = g.map((row, r) => [...row].map((ch, c) => `<button data-r="${r}" data-c="${c}" aria-pressed="${ch === '#'}" aria-label="row ${r + 1} col ${c + 1}"></button>`).join('')).join('')
+  document.getElementById('gline').textContent = `  ${S.gd}: [${g.map((r) => `'${r}'`).join(', ')}],`
+  document.querySelectorAll('#gd button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.d === S.gd))
+}
+function renderPalOut() {
+  const w = Math.max(...Object.keys(PAL0).map((k) => k.length))
+  document.getElementById('palout').textContent = 'export const palette = {\n' + Object.keys(PAL0).map((k) => `  ${k}: 0x${pal[k].slice(1).toLowerCase()}, // ${PAL0[k].note}`).join('\n') + '\n}'
+}
+
+function select(k) {
+  S.sel = k; renderTabs(); renderPanel(); draw()
+  try { history.replaceState(null, '', '#' + k) } catch {}
+}
+
+// ---- events ----
+document.getElementById('watch').addEventListener('click', (e) => { const h = e.target.closest('.hit'); if (h) select(h.dataset.c) })
+document.getElementById('tabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) select(b.dataset.c) })
+const seg = (id, fn) => document.getElementById(id).addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return
+  e.currentTarget.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); fn(b.dataset.v); draw()
+})
+seg('c-dev', (v) => (S.dev = v))
+seg('c-aod', (v) => { S.aod = v === '1'; if (S.sel === 'aod' || S.sel === 'lifecycle') renderPanel() })
+seg('c-live', (v) => (S.live = v === '1'))
+document.getElementById('c-time').addEventListener('input', (e) => { S.fixed = e.target.value; S.live = false; document.querySelectorAll('#c-live button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === '0')); draw() })
+document.getElementById('c-h12').addEventListener('change', (e) => { S.h12 = e.target.checked; draw() })
+document.getElementById('c-bat').addEventListener('input', (e) => { S.bat = +e.target.value; document.getElementById('v-bat').textContent = S.bat + '%'; draw() })
+document.getElementById('c-steps').addEventListener('input', (e) => { S.steps = Math.max(0, +e.target.value || 0); draw() })
+document.getElementById('c-third').addEventListener('change', (e) => { S.third = e.target.value; draw() })
+document.getElementById('c-stand').addEventListener('input', (e) => { S.stand = Math.max(0, +e.target.value || 0); draw() })
+document.getElementById('c-bpm').addEventListener('input', (e) => { S.bpm = Math.max(0, +e.target.value || 0); draw() })
+
+document.getElementById('panel').addEventListener('click', async (e) => {
+  const t = e.target
+  const jump = t.closest('[data-jump]')
+  if (jump) { e.preventDefault(); const ln = document.querySelector(`.ln[data-l="${jump.dataset.jump}"]`); if (ln) { ln.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); ln.classList.add('flash'); setTimeout(() => ln.classList.remove('flash'), 1400) } return }
+  if (t.closest('#gd button')) { S.gd = +t.closest('button').dataset.d; renderGlyph(); return }
+  const dotB = t.closest('#gg button')
+  if (dotB) { const r = +dotB.dataset.r, c = +dotB.dataset.c, row = [...glyphs[S.gd][r]]; row[c] = row[c] === '#' ? '.' : '#'; glyphs[S.gd][r] = row.join(''); renderGlyph(); draw(); return }
+  if (t.id === 'greset') { glyphs[S.gd] = [...GLYPHS0[S.gd]]; renderGlyph(); draw(); return }
+  if (t.id === 'preset') { for (const k in PAL0) pal[k] = PAL0[k].hex; renderPanel(); draw(); return }
+  if (t.id === 'aodgo') { S.aod = !S.aod; document.querySelectorAll('#c-aod button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === (S.aod ? '1' : '0'))); renderPanel(); draw(); return }
+  if (t.dataset.copy) {
+    const pre = document.getElementById(t.dataset.copy)
+    try { await navigator.clipboard.writeText(pre.textContent); t.textContent = 'Copied' }
+    catch { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); t.textContent = 'Selected · press ⌘C' }
+    setTimeout(() => (t.textContent = t.dataset.copy === 'gline' ? 'Copy line' : 'Copy block'), 1800)
+  }
+})
+document.getElementById('panel').addEventListener('input', (e) => {
+  const k = e.target.dataset.k; if (!k) return
+  pal[k] = e.target.value.toUpperCase(); document.getElementById('ph-' + k).textContent = pal[k]; renderPalOut(); draw()
+})
+
+const start = location.hash.slice(1)
+if (COMP[start]) S.sel = start
+renderTabs(); renderPanel(); draw()
+setInterval(draw, 1000)
+addEventListener('hashchange', () => { const k = location.hash.slice(1); if (COMP[k] && k !== S.sel) select(k) })
+</script>
+
+</body>
+</html>
