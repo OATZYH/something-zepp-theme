@@ -42,7 +42,9 @@ export const TARGETS = {
 // sensors: { battery, steps, hr, stand, standGoal, pai, kcal, metres, spo2, stress, forecast: [{ high, low }] | null };
 // slots: what the user picked in edit mode, e.g. ['KM', null, 'WEEK'] (null/missing = the face's default pick);
 // edit: false runs on firmware without edit mode, where every slot shows its SLOTS default
-export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, slots = [], edit = true } = {}) {
+// strict (default): an error the face logs fails the run, so the face's try/catch can't hide a bug from the tests;
+// strict: false keeps going and returns the logged lines in logs
+export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, slots = [], edit = true, strict = true } = {}) {
   const { W, H, round } = TARGETS[target]
   const t = { h: 17, m: 11, s: 23, year: 2026, date: 29, day: 7, month: 11, ...now }
   const s = {
@@ -51,6 +53,7 @@ export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, 
   }
   const widgets = []
   const timers = []
+  const logs = []
   let face
   const createWidget = (type, p) => {
     const w = { type, ...p }
@@ -76,7 +79,7 @@ export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, 
   }
   const env = {
     createWidget,
-    widget: { TEXT: 'TEXT', CIRCLE: 'CIRCLE', IMG: 'IMG', ...(edit && { WATCHFACE_EDIT_GROUP: 'WATCHFACE_EDIT_GROUP' }) },
+    widget: { TEXT: 'TEXT', CIRCLE: 'CIRCLE', IMG: 'IMG', WIDGET_DELEGATE: 'WIDGET_DELEGATE', ...(edit && { WATCHFACE_EDIT_GROUP: 'WATCHFACE_EDIT_GROUP' }) },
     prop: { MORE: 'MORE', TEXT: 'TEXT', CURRENT_TYPE: 'CURRENT_TYPE' },
     edit_type: edit ? EDIT_TYPE : undefined,
     show_level: SHOW_LEVEL,
@@ -100,7 +103,8 @@ export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, 
       onPerDay() {}
     },
     TIME_HOUR_FORMAT_12: 12,
-    Battery: class { getCurrent() { return s.battery } onChange() {} offChange() {} },
+    // battery: an Error makes the sensor throw, to exercise the face's error logging
+    Battery: class { getCurrent() { if (s.battery instanceof Error) throw s.battery; return s.battery } onChange() {} offChange() {} },
     Step: class { constructor() { need('Step') } getCurrent() { return s.steps } onChange() {} offChange() {} },
     HeartRate: class { constructor() { need('HeartRate') } getLast() { return s.hr } onLastChange() {} offLastChange() {} },
     Stand: class { constructor() { need('Stand') } getCurrent() { return s.stand } getTarget() { return s.standGoal } onChange() {} offChange() {} },
@@ -117,15 +121,25 @@ export function run({ target = 'gtr-mini', aod = false, now = {}, sensors = {}, 
       }
     },
     WatchFace: (o) => (face = o),
-    setInterval: (fn, ms) => timers.push({ fn, ms }),
-    clearInterval: () => {},
+    log: {
+      getLogger: () => {
+        const at = (level) => (msg) => {
+          logs.push({ level, msg })
+          if (strict && level === 'error') throw new Error(`face logged an error: ${msg}`)
+        }
+        return { log: at('log'), info: at('info'), debug: at('debug'), warn: at('warn'), error: at('error') }
+      },
+    },
+    // ids are 1-based so they stay truthy; clearInterval marks the timer stopped
+    setInterval: (fn, ms) => timers.push({ fn, ms, live: true }),
+    clearInterval: (id) => { if (timers[id - 1]) timers[id - 1].live = false },
   }
   new Function(...Object.keys(env), SOURCE)(...Object.values(env))
   face.onInit()
   face.build()
   // advance the fake clock and fire the face's per-minute / per-second callbacks
   const set = (patch) => Object.assign(t, patch)
-  return { face, widgets, timers, W, H, round, set }
+  return { face, widgets, timers, logs, W, H, round, set }
 }
 
 const hex = (c) => '#' + c.toString(16).padStart(6, '0')

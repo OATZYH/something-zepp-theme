@@ -1,9 +1,30 @@
 import { createWidget, widget, prop, align, text_style, edit_type, show_level } from '@zos/ui'
 import { getScene, SCENE_AOD } from '@zos/app'
+import { log } from '@zos/utils'
 import { getDeviceInfo, SCREEN_SHAPE_ROUND } from '@zos/device'
 import { Time, Battery, Step, HeartRate, Stand, Pai, Calorie, Distance, BloodOxygen, Stress, Weather, TIME_HOUR_FORMAT_12 } from '@zos/sensor'
 import { palette as C, fonts, LOW_BATTERY } from './theme'
 import { COLS, ROWS, lit, SMALL_COLS, SMALL_ROWS, GLYPH_SETS, glyphSrc, valueSet } from './dotfont'
+
+const logger = log.getLogger('something')
+
+// The framework swallows errors thrown in a watchface's hooks and truncates long log lines, so a bug on the watch
+// fails silently. Wrap every method: log the error, then its stack one line per log call.
+function guarded(face) {
+  for (const k of Object.keys(face)) {
+    const fn = face[k]
+    if (typeof fn !== 'function') continue
+    face[k] = function (...args) {
+      try {
+        return fn.apply(this, args)
+      } catch (e) {
+        logger.error(`${k}: ${e}`)
+        if (e && e.stack) e.stack.split(/\n/).forEach((line) => logger.error(line))
+      }
+    }
+  }
+  return face
+}
 
 const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
@@ -37,8 +58,8 @@ const STATS = {
     text: (s) => `${s.getCurrent()}%`,
     alarm: (s) => s.getCurrent() <= LOW_BATTERY, // drawn red
   },
-  // steps today, e.g. 8412
-  STEPS: { label: 'STEPS', edit: 'STEP', sensor: () => new Step(), text: (s) => String(s.getCurrent()), ...onChange },
+  // steps today, e.g. 8412; capped at 5 digits (the spec's maximum) so it always fits
+  STEPS: { label: 'STEPS', edit: 'STEP', sensor: () => new Step(), text: (s) => String(Math.min(s.getCurrent(), 99999)), ...onChange },
   // hours stood today out of the goal, e.g. 7/12
   STAND: {
     label: 'STAND',
@@ -59,7 +80,7 @@ const STATS = {
   // PAI over the last 7 days, e.g. 86 (no change event)
   PAI: { label: 'PAI', edit: 'PAI', sensor: () => new Pai(), text: (s) => String(Math.round(s.getTotal())) },
   // calories burned today, e.g. 412
-  KCAL: { label: 'KCAL', edit: 'CAL', sensor: () => new Calorie(), text: (s) => String(s.getCurrent()), ...onChange },
+  KCAL: { label: 'KCAL', edit: 'CAL', sensor: () => new Calorie(), text: (s) => String(Math.min(s.getCurrent(), 99999)), ...onChange },
   // distance today; the sensor reports metres → 3.2, 12.4, 104
   KM: {
     label: 'KM',
@@ -228,11 +249,11 @@ function label(x, y, w, h, size, color, text, more) {
   })
 }
 
-WatchFace({
+WatchFace(guarded({
   onInit() {
     this.aod = getScene() === SCENE_AOD
     this.time = new Time()
-    this.lastMinute = -1
+    this.shownTime = '' // the date and HH:MM on screen, so a redraw is skipped only when nothing changed
   },
 
   build() {
@@ -277,12 +298,17 @@ WatchFace({
     }
 
     // ---- AM / PM: at the bottom of the screen, only when the watch is set to 12 h ----
-    // centre 44 px up from the bottom edge: the glyphs end ~16 px above the rim, so the red second dot passes clear
+    // centre 44 px up from the bottom edge: the glyphs end ~16 px above the rim, so the red second dot passes clear.
+    // Zepp's spec keeps the bottom free for system status dots; AM/PM is secondary, so it stays here by choice
     this.ampm = dotText(cx, H - 44, 2, this.aod ? 'm4' : 'g4', notInEdit())
 
     if (!this.aod) this.buildLive(W, H, round, cx, top, p)
 
     this.drawTime(true)
+    // The face pauses while the wearer is in an app, a notification or a widget card, and timers and callbacks stop
+    // with it. resume_call redraws everything the moment the face is back, so it never shows a stale time.
+    const DELEGATE = widget.WIDGET_DELEGATE || (typeof hmUI !== 'undefined' && hmUI.widget.WIDGET_DELEGATE)
+    if (DELEGATE) createWidget(DELEGATE, { resume_call: () => this.resume(), pause_call: () => this.pause() })
     // minute redraw: onPerMinute (API 2.1+) wakes us even in AOD; otherwise poll
     if (this.time.onPerMinute) this.time.onPerMinute(() => this.drawTime())
     else this.minutePoll = setInterval(() => this.drawTime(), this.aod ? 20000 : 1000)
@@ -309,7 +335,7 @@ WatchFace({
       color: C.accent,
     })
     this.tick()
-    this.secTimer = setInterval(() => this.tick(), 1000)
+    this.startSeconds()
 
     // ---- battery: dotted progress, like the rice's media bar ----
     const barY = top + 8 * p
@@ -381,13 +407,37 @@ WatchFace({
   tick() {
     const [x, y] = this.rim[this.time.getSeconds() % 60]
     setDot(this.sec, { center_x: Math.round(x), center_y: Math.round(y) })
+    // backstop for a missed minute event: a no-op unless the date or HH:MM changed
+    this.drawTime()
+  },
+
+  startSeconds() {
+    if (!this.secTimer) this.secTimer = setInterval(() => this.tick(), 1000)
+  },
+
+  // back on the face: redraw from the clock now instead of waiting for the next minute event
+  resume() {
+    this.drawTime(true)
+    if (this.aod) return
+    this.tick()
+    this.startSeconds()
+    this.drawBattery() // also redraws the stats without a change event
+    this.slots.forEach((s) => s.stat.watch && s.draw()) // and the ones whose events were missed while paused
+  },
+
+  // off the face: stop the one-second timer, the face's main battery cost
+  pause() {
+    if (this.secTimer) clearInterval(this.secTimer)
+    this.secTimer = null
   },
 
   drawTime(force) {
     const t = this.time
     const m = t.getMinutes()
-    if (!force && m === this.lastMinute) return
-    this.lastMinute = m
+    // compare the whole date and time, not just the minute: after a pause, 10:23 and 11:23 share a minute
+    const shown = `${t.getDate()} ${t.getHours()}:${m}`
+    if (!force && shown === this.shownTime) return
+    this.shownTime = shown
     // 12 h needs API 2.1 (getHourFormat); older firmware stays on 24 h
     const h12 = !!t.getHourFormat && t.getHourFormat() === TIME_HOUR_FORMAT_12
     const h = h12 ? t.getFormatHour() : t.getHours()
@@ -424,4 +474,4 @@ WatchFace({
     if (this.battery) this.battery.offChange(this.onBattery)
     if (this.slots) this.slots.forEach((s) => s.stat.unwatch && s.stat.unwatch(s.sensor, s.draw))
   },
-})
+}))

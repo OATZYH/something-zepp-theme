@@ -420,9 +420,9 @@ const COMP = {
   theme: { name: 'Theme palette', where: 'watchface/theme.js',
     sum: 'theme.js is the whole palette, ported from the glyph rice. Every widget takes its colour from it, so one change recolours the face. Pick colours below: the preview repaints and the theme.js block is written for you to paste.',
     extra: 'palette', snips: ['theme'] },
-  lifecycle: { name: 'Lifecycle', where: 'WatchFace({ onInit, build, onDestroy })',
-    sum: 'A watch face is one render surface. No pages, no router: WatchFace() gets three hooks and builds every widget once, then only updates properties.',
-    extra: 'flow', snips: ['imports', 'init', 'buildTail', 'destroy'] },
+  lifecycle: { name: 'Lifecycle', where: 'WatchFace(guarded({ onInit, build, onDestroy }))',
+    sum: 'A watch face is one render surface. No pages, no router: WatchFace() gets three hooks and builds every widget once, then only updates properties. The framework swallows errors thrown in those hooks, so guarded() wraps every method and logs the error and its stack one line at a time.',
+    extra: 'flow', snips: ['imports', 'guarded', 'init', 'buildTail', 'destroy'] },
   targets: { name: 'app.json targets', where: 'app.json',
     sum: 'app.json declares appType "watchface", the sensor permissions, and one entry per device. Both targets point at the same watchface/index; the code reads the screen size and shape at runtime, so the rim switches shape on its own.',
     knobs: [['"appType": "watchface"', 'app.json:@"appType"', 'Makes it a face, not a mini-app.'], ['permissions', 'app.json:@"permissions"~10', 'Device info and every bottom-bar sensor, since the wearer can pick any of them. The watch asks for each on install.'], ['apiVersion 2.0.0', 'app.json:@"apiVersion"~4', 'Minimum API. 2.1 features are feature-detected in code.'], ['target key', 'app.json:@"416x416-amazfit-gtr-mini"', 'Use the same name with zeus -t.'], ['designWidth', 'app.json:@"designWidth"', 'Screen width the layout is designed at.']],
@@ -453,6 +453,7 @@ function extraHTML(kind) {
       ${st('', 'build()', 'Reads screen size and shape, computes the pitch p, then creates the date (10 IMG glyphs), 140 clock dots + colon, and the AM/PM (2 IMG glyphs).')}
       ${st(S.aod ? 'skip' : 'live', 'buildLive()  · awake only', 'Rim dots and red second dot with a 1 s timer, battery bar, the three bottom-bar slots (edit groups) and a listener for each picked stat.')}
       ${st('', 'drawTime(true)  → onPerMinute / onPerDay', 'Paints digits, date and AM/PM now, then on every minute. Without API 2.1 it polls: every 1 s awake, 20 s in AOD.')}
+      ${st('', 'pause_call → pause() · resume_call → resume()', 'A WIDGET_DELEGATE: leaving the face for an app, a notification or a widget card stops the 1 s timer; coming back redraws time, date, second dot and stats at once and restarts it.')}
       ${st('', 'onDestroy()', 'Clears both timers and removes every sensor listener.')}</div>`
   }
   return ''

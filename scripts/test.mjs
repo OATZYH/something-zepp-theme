@@ -21,6 +21,38 @@ test('clock lights the dots of HH:MM, with a leading zero', () => {
   assert.deepEqual(shown(face), expected([0, 9, 0, 5]))
 })
 
+// the face pauses when the wearer opens an app, a notification or a widget card: timers and callbacks stop
+const delegate = (widgets) => widgets.find((w) => w.type === 'WIDGET_DELEGATE')
+
+test('the same minute an hour later still redraws the hour', () => {
+  const { face, set } = run({ now: { h: 10, m: 23 } })
+  set({ h: 11, m: 23 })
+  face.time.minute()
+  assert.deepEqual(shown(face), expected([1, 1, 2, 3]))
+})
+
+test('the per-second tick catches a missed minute event', () => {
+  const { face, set } = run({ now: { h: 10, m: 23, s: 10 } })
+  set({ h: 10, m: 47, s: 11 })
+  face.tick()
+  assert.deepEqual(shown(face), expected([1, 0, 4, 7]))
+})
+
+test('coming back to the face redraws time, date, second dot and stats at once', () => {
+  const { face, widgets, set, timers } = run({ now: { h: 10, m: 23, s: 5, date: 29, day: 7 }, sensors: { battery: 84 } })
+  const d = delegate(widgets)
+  assert.ok(d && d.resume_call && d.pause_call, 'no WIDGET_DELEGATE')
+  d.pause_call()
+  assert.ok(!timers.some((t) => t.live), 'the second timer still runs while paused')
+  set({ h: 13, m: 5, s: 40, date: 30, day: 1 })
+  d.resume_call()
+  assert.deepEqual(shown(face), expected([1, 3, 0, 5]))
+  assert.equal(face.date.text, 'MON 30 NOV')
+  const [x, y] = face.rim[40]
+  assert.deepEqual([face.sec.center_x, face.sec.center_y], [Math.round(x), Math.round(y)])
+  assert.ok(timers[face.secTimer - 1].live, 'second timer restarted')
+})
+
 test('clock redraws when the minute ticks over', () => {
   const { face, set } = run({ now: { h: 23, m: 59 } })
   set({ h: 0, m: 0 })
@@ -105,7 +137,7 @@ for (const target of Object.keys(TARGETS)) {
 
   test(`${target}: every widget fits on the screen`, () => {
     const { widgets, W, H } = run({ target })
-    for (const w of widgets) {
+    for (const w of widgets.filter((w) => w.type !== 'WIDGET_DELEGATE')) {
       const [x0, y0, x1, y1] =
         w.type === 'CIRCLE'
           ? [w.center_x - w.radius, w.center_y - w.radius, w.center_x + w.radius, w.center_y + w.radius]
@@ -207,6 +239,8 @@ test('STAND shows a bare count when there is no goal; BPM shows -- before the fi
 const STAT_CASES = [
   ['BAT', { battery: 100 }, '100%'],
   ['STEPS', { steps: 12345 }, '12345'],
+  ['STEPS', { steps: 123456 }, '99999'], // the spec caps steps at 5 digits; 6 would not fit
+  ['KCAL', { kcal: 123456 }, '99999'],
   ['STAND', { stand: 12, standGoal: 12 }, '12/12'],
   ['PAI', { pai: 86.4 }, '86'],
   ['KCAL', { kcal: 412 }, '412'],
@@ -253,6 +287,13 @@ test('stats without a change event refresh on the minute redraw', () => {
   assert.equal(face.slots[2].text.text, 'W49')
 })
 
+test('a lifecycle error is logged with its stack line by line, not swallowed silently', () => {
+  const { logs } = run({ strict: false, sensors: { battery: new Error('battery sensor broke') } })
+  const errors = logs.filter((l) => l.level === 'error').map((l) => l.msg)
+  assert.ok(errors.some((m) => m.includes('build') && m.includes('battery sensor broke')), JSON.stringify(errors))
+  assert.ok(errors.length > 1, 'the stack is not logged line by line')
+})
+
 test('AOD: only grey digits and the date — no red, no rim, no timers', () => {
   const { face, widgets, timers } = run({ aod: true })
   const visible = widgets.filter((w) => w.type === 'CIRCLE' && w.alpha !== 0)
@@ -263,5 +304,5 @@ test('AOD: only grey digits and the date — no red, no rim, no timers', () => {
   assert.equal(shown.length, face.date.text.replace(/ /g, '').length, 'only the date shows')
   assert.equal(face.sec, undefined)
   assert.equal(groups(widgets).length, 0, 'no edit groups in AOD')
-  assert.equal(timers.length, 0)
+  assert.equal(timers.filter((t) => t.live).length, 0)
 })
